@@ -1,0 +1,275 @@
+"use client";
+
+import * as React from "react";
+import { useDashboardData } from "@/features/dashboard/hooks/useDashboardData";
+import { dashboardService } from "@/features/dashboard/services/dashboardService";
+import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
+import { DashboardMetricGrid } from "@/components/dashboard/DashboardMetricGrid";
+import { DashboardLoadingState } from "@/components/dashboard/DashboardLoadingState";
+import { DashboardErrorState } from "@/components/dashboard/DashboardErrorState";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/status/StatusBadge";
+import {
+  Gauge,
+  Clock,
+  CheckCircle2,
+  Coins,
+  QrCode,
+  FileText,
+  AlertCircle,
+} from "lucide-react";
+import { formatCurrency, formatVolume, formatMeterReading } from "@/lib/utils";
+
+export function AttendantDashboardView() {
+  const fetcher = React.useCallback(
+    () => dashboardService.getAttendantDashboard(),
+    []
+  );
+
+  const { data, isLoading, isRefreshing, error, refresh } = useDashboardData(fetcher);
+
+  if (isLoading) {
+    return <DashboardLoadingState />;
+  }
+
+  if (error || !data) {
+    return <DashboardErrorState onRetry={refresh} />;
+  }
+
+  const kpis = [
+    data.metrics.myVolumeDispensed,
+    data.metrics.totalVehiclesServed,
+    data.metrics.cashInHand,
+    data.metrics.digitalSlipPayments,
+  ];
+
+  return (
+    <div className="space-y-6 select-none max-w-5xl mx-auto">
+      {/* 1. Header with Duty Status */}
+      <DashboardHeader
+        title="Pump Attendant Duty Terminal"
+        description="Active duty session, nozzle meters, digital slips, and shift handover."
+        stationName={data.stationName}
+        stationCode={data.stationCode}
+        lastRefreshedAt={data.lastRefreshedAt}
+        isRefreshing={isRefreshing}
+        onRefresh={refresh}
+        actions={
+          <Badge variant="default" size="sm" className="gap-1.5 px-3 py-1 font-semibold text-xs bg-primary">
+            <Clock className="h-3.5 w-3.5" />
+            <span>{data.currentShift.shiftCode} ({data.currentShift.elapsedTime})</span>
+          </Badge>
+        }
+      />
+
+      {/* 2. Top Metric KPI Grid (4 Cards) */}
+      <DashboardMetricGrid metrics={kpis} columns={4} />
+
+      {/* 3. Primary Action-Oriented Cards (Opening Meters, Dispenser Status, Handover) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+        {/* Card 1: Assigned Nozzles & Meter Status */}
+        <Card className="border-border bg-card shadow-xs">
+          <CardHeader className="p-4 pb-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Gauge className="h-4 w-4 text-primary" />
+                <CardTitle className="text-sm font-semibold text-foreground">
+                  Assigned Bay & Nozzles
+                </CardTitle>
+              </div>
+              <Badge variant="outline" size="sm" className="font-mono">
+                {data.dutyAssignment.dispenserBay}
+              </Badge>
+            </div>
+            <CardDescription className="text-xs text-muted-foreground">
+              Verify your opening totalizers and record closing meter readings before shift close.
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent className="p-4 pt-0 space-y-3">
+            {data.dutyAssignment.assignedNozzles.map((nozzle) => (
+              <div
+                key={nozzle.id}
+                className="p-3 rounded-lg border border-border bg-muted/20 space-y-2"
+              >
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-xs font-bold text-foreground">
+                      {nozzle.nozzleName}
+                    </span>
+                    <span className="text-[10px] text-muted-foreground font-mono ml-2">
+                      {nozzle.fuelGrade}
+                    </span>
+                  </div>
+                  <StatusBadge status="Active" size="sm" />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs font-mono pt-1">
+                  <div className="bg-card p-2 rounded border border-border">
+                    <span className="text-[10px] text-muted-foreground block uppercase">Opening Reading</span>
+                    <span className="font-bold text-foreground tabular-nums">
+                      {formatMeterReading(nozzle.openingMeterReading)}
+                    </span>
+                  </div>
+                  <div className="bg-card p-2 rounded border border-border">
+                    <span className="text-[10px] text-muted-foreground block uppercase">Closing Reading</span>
+                    <span className="font-bold text-primary tabular-nums">
+                      {nozzle.closingMeterReading ? formatMeterReading(nozzle.closingMeterReading) : "Pending"}
+                    </span>
+                  </div>
+                </div>
+
+                {nozzle.salesVolumeLitres && (
+                  <div className="flex justify-between items-center text-[11px] text-muted-foreground pt-1">
+                    <span>Shift Volume Sold:</span>
+                    <span className="font-bold text-foreground font-mono">
+                      {formatVolume(nozzle.salesVolumeLitres)}
+                    </span>
+                  </div>
+                )}
+              </div>
+            ))}
+
+            <Button className="w-full text-xs font-semibold gap-2 mt-2">
+              <Gauge className="h-4 w-4" />
+              <span>Record Closing Meter Readings</span>
+            </Button>
+          </CardContent>
+        </Card>
+
+        {/* Card 2: Shift Cash & Digital Settlement Handover */}
+        <Card className="border-border bg-card shadow-xs">
+          <CardHeader className="p-4 pb-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Coins className="h-4 w-4 text-amber-600" />
+                <CardTitle className="text-sm font-semibold text-foreground">
+                  Shift Collection Handover
+                </CardTitle>
+              </div>
+              <Badge variant="warning" size="sm">
+                Ready for Handover
+              </Badge>
+            </div>
+            <CardDescription className="text-xs text-muted-foreground">
+              Total payment collections recorded during your shift session.
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent className="p-4 pt-0 space-y-3">
+            <div className="p-3.5 rounded-lg border border-border bg-muted/20 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="h-7 w-7 rounded bg-amber-100 dark:bg-amber-950/50 flex items-center justify-center text-amber-700">
+                    <Coins className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-foreground">Physical Cash Collection</p>
+                    <p className="text-[10px] text-muted-foreground">Count notes and coins</p>
+                  </div>
+                </div>
+                <span className="font-mono text-sm font-bold text-foreground">
+                  {formatCurrency(data.dutyAssignment.totalCashCollected)}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-border/60">
+                <div className="flex items-center gap-2">
+                  <div className="h-7 w-7 rounded bg-sky-100 dark:bg-sky-950/50 flex items-center justify-center text-sky-700">
+                    <QrCode className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-foreground">UPI / QR Digital Slips</p>
+                    <p className="text-[10px] text-muted-foreground">Auto reconciled with gateway</p>
+                  </div>
+                </div>
+                <span className="font-mono text-sm font-bold text-foreground">
+                  {formatCurrency(data.dutyAssignment.totalUpiCollected)}
+                </span>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800/60 flex items-center justify-between">
+              <span className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">
+                Total Shift Revenue:
+              </span>
+              <span className="text-base font-bold font-mono text-emerald-800 dark:text-emerald-300">
+                {formatCurrency(data.dutyAssignment.totalCashCollected + data.dutyAssignment.totalUpiCollected)}
+              </span>
+            </div>
+
+            <Button variant="default" className="w-full text-xs font-semibold gap-2">
+              <CheckCircle2 className="h-4 w-4" />
+              <span>Submit Shift Handover to Manager</span>
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* 4. Recent Customer Slips & Shift Alerts */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
+        {/* Recent Slips */}
+        <div className="md:col-span-2">
+          <Card className="border-border bg-card shadow-xs">
+            <CardHeader className="p-4 pb-2">
+              <div className="flex items-center gap-2">
+                <FileText className="h-4 w-4 text-primary" />
+                <CardTitle className="text-sm font-semibold text-foreground">
+                  Recent Digital Receipts & Slips
+                </CardTitle>
+              </div>
+            </CardHeader>
+            <CardContent className="p-4 pt-1">
+              <div className="divide-y divide-border/60">
+                {data.recentSlips.map((slip) => (
+                  <div key={slip.id} className="py-2.5 first:pt-1 last:pb-0 flex items-center justify-between gap-2">
+                    <div className="flex flex-col">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-foreground">{slip.id}</span>
+                        <Badge variant="outline" size="sm" className="text-[10px]">{slip.paymentMode}</Badge>
+                      </div>
+                      <span className="text-[10px] text-muted-foreground font-mono">
+                        {slip.time} {slip.vehicleNo && `• ${slip.vehicleNo}`}
+                      </span>
+                    </div>
+
+                    <div className="text-right">
+                      <p className="font-mono text-xs font-bold text-foreground">{formatCurrency(slip.amount)}</p>
+                      <p className="text-[10px] text-muted-foreground font-mono">{formatVolume(slip.volumeLitres)} {slip.fuelGrade}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Shift Reminders */}
+        <div>
+          <Card className="border-border bg-card shadow-xs">
+            <CardHeader className="p-4 pb-2">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 text-amber-600" />
+                <CardTitle className="text-sm font-semibold text-foreground">
+                  Shift Reminder
+                </CardTitle>
+              </div>
+            </CardHeader>
+            <CardContent className="p-4 pt-1 space-y-3">
+              <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs space-y-1">
+                <p className="font-semibold text-amber-900 dark:text-amber-200">Shift Handover Checklist</p>
+                <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80 leading-relaxed">
+                  1. Double-check digital closing meters.<br />
+                  2. Hand over collected cash to Manager.<br />
+                  3. Verify QR slip printout vouchers.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

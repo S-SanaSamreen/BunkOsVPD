@@ -1,0 +1,431 @@
+import {
+  SaleRecord,
+  PaymentReconciliation,
+} from "@/types/sales";
+import { MOCK_FUEL_TYPES } from "../dispensers/dispenserMockData";
+
+/**
+ * Isolated development mock dataset for Sales Records.
+ * Linked to shifts (sh-01, sh-03, sh-04, sh-06) and stations (stn-01, stn-02, stn-03).
+ */
+export const mockSaleRecords: SaleRecord[] = [
+  // ==========================================
+  // SHIFT sh-01: Highway Super Fuels (stn-01) - Morning Shift (LIVE)
+  // ==========================================
+  {
+    id: "sale-01-01",
+    stationId: "stn-01",
+    shiftId: "sh-01",
+    fuelType: MOCK_FUEL_TYPES[0], // MS
+    dispenserId: "dsp-01-01",
+    nozzleId: "nz-01-01-01",
+    fuelDispensingRecordId: "fdr-01-01-01",
+    quantity: 352.20,
+    unit: "Litres",
+    ratePerUnit: 96.72,
+    amount: 34064.78,
+    paymentMethod: "CASH",
+    recordedBy: "usr-op-01",
+    recordedAt: "2026-09-30T13:45:00Z",
+    status: "Under Reconciliation",
+    notes: "2-wheeler commuter cash sales.",
+    createdAt: "2026-09-30T13:45:00Z",
+    updatedAt: "2026-09-30T13:45:00Z",
+  },
+  {
+    id: "sale-01-02",
+    stationId: "stn-01",
+    shiftId: "sh-01",
+    fuelType: MOCK_FUEL_TYPES[1], // HSD
+    dispenserId: "dsp-01-01",
+    nozzleId: "nz-01-01-02",
+    fuelDispensingRecordId: "fdr-01-01-02",
+    quantity: 540.60,
+    unit: "Litres",
+    ratePerUnit: 89.62,
+    amount: 48448.57,
+    paymentMethod: "UPI",
+    recordedBy: "usr-op-01",
+    recordedAt: "2026-09-30T13:45:00Z",
+    status: "Under Reconciliation",
+    notes: "Fleet QR payments.",
+    createdAt: "2026-09-30T13:45:00Z",
+    updatedAt: "2026-09-30T13:45:00Z",
+  },
+  {
+    id: "sale-01-03",
+    stationId: "stn-01",
+    shiftId: "sh-01",
+    fuelType: MOCK_FUEL_TYPES[2], // XP95
+    dispenserId: "dsp-01-01",
+    nozzleId: "nz-01-01-03",
+    fuelDispensingRecordId: "fdr-01-01-03",
+    quantity: 135.50,
+    unit: "Litres",
+    ratePerUnit: 104.50,
+    amount: 14159.75,
+    paymentMethod: "CARD",
+    recordedBy: "usr-op-01",
+    recordedAt: "2026-09-30T13:45:00Z",
+    status: "Under Reconciliation",
+    notes: "POS terminal settlements.",
+    createdAt: "2026-09-30T13:45:00Z",
+    updatedAt: "2026-09-30T13:45:00Z",
+  },
+  {
+    id: "sale-01-04",
+    stationId: "stn-01",
+    shiftId: "sh-01",
+    fuelType: MOCK_FUEL_TYPES[1], // HSD
+    dispenserId: "dsp-01-01",
+    nozzleId: "nz-01-01-04",
+    fuelDispensingRecordId: "fdr-01-01-04",
+    quantity: 439.20,
+    unit: "Litres",
+    ratePerUnit: 89.62,
+    amount: 39361.10,
+    paymentMethod: "CASH",
+    recordedBy: "usr-op-01",
+    recordedAt: "2026-09-30T13:45:00Z",
+    status: "Under Reconciliation",
+    createdAt: "2026-09-30T13:45:00Z",
+    updatedAt: "2026-09-30T13:45:00Z",
+  },
+
+  // ==========================================
+  // SHIFT sh-03: Highway Super Fuels (stn-01) - 2026-09-29 Night Shift (RECONCILED)
+  // ==========================================
+  {
+    id: "sale-03-01",
+    stationId: "stn-01",
+    shiftId: "sh-03",
+    fuelType: MOCK_FUEL_TYPES[0], // MS
+    quantity: 630.50,
+    unit: "Litres",
+    ratePerUnit: 96.72,
+    amount: 60981.96,
+    paymentMethod: "CASH",
+    recordedBy: "usr-op-01",
+    recordedAt: "2026-09-30T05:50:00Z",
+    status: "Reconciled",
+    createdAt: "2026-09-30T05:50:00Z",
+    updatedAt: "2026-09-30T06:15:00Z",
+  },
+  {
+    id: "sale-03-02",
+    stationId: "stn-01",
+    shiftId: "sh-03",
+    fuelType: MOCK_FUEL_TYPES[1], // HSD
+    quantity: 890.20,
+    unit: "Litres",
+    ratePerUnit: 89.62,
+    amount: 79779.72,
+    paymentMethod: "UPI",
+    recordedBy: "usr-op-01",
+    recordedAt: "2026-09-30T05:50:00Z",
+    status: "Reconciled",
+    createdAt: "2026-09-30T05:50:00Z",
+    updatedAt: "2026-09-30T06:15:00Z",
+  },
+  {
+    id: "sale-03-03",
+    stationId: "stn-01",
+    shiftId: "sh-03",
+    fuelType: MOCK_FUEL_TYPES[2], // XP95
+    quantity: 140.00,
+    unit: "Litres",
+    ratePerUnit: 104.50,
+    amount: 14630.00,
+    paymentMethod: "CARD",
+    recordedBy: "usr-op-01",
+    recordedAt: "2026-09-30T05:50:00Z",
+    status: "Reconciled",
+    createdAt: "2026-09-30T05:50:00Z",
+    updatedAt: "2026-09-30T06:15:00Z",
+  },
+  {
+    id: "sale-03-04",
+    stationId: "stn-01",
+    shiftId: "sh-03",
+    fuelType: MOCK_FUEL_TYPES[1], // HSD
+    quantity: 760.80,
+    unit: "Litres",
+    ratePerUnit: 89.62,
+    amount: 68182.90,
+    paymentMethod: "CASH",
+    recordedBy: "usr-op-01",
+    recordedAt: "2026-09-30T05:50:00Z",
+    status: "Reconciled",
+    createdAt: "2026-09-30T05:50:00Z",
+    updatedAt: "2026-09-30T06:15:00Z",
+  },
+
+  // ==========================================
+  // SHIFT sh-06: Metro Express Fuels (stn-02) - RETURNED CASE
+  // ==========================================
+  {
+    id: "sale-06-01",
+    stationId: "stn-02",
+    shiftId: "sh-06",
+    fuelType: MOCK_FUEL_TYPES[0], // MS
+    quantity: 420.40,
+    unit: "Litres",
+    ratePerUnit: 96.72,
+    amount: 40661.09,
+    paymentMethod: "CASH",
+    recordedBy: "usr-op-01",
+    recordedAt: "2026-09-30T13:30:00Z",
+    status: "Returned",
+    createdAt: "2026-09-30T13:30:00Z",
+    updatedAt: "2026-09-30T14:00:00Z",
+  },
+  {
+    id: "sale-06-01",
+    stationId: "stn-01",
+    shiftId: "sh-06",
+    fuelType: MOCK_FUEL_TYPES[0], // MS
+    quantity: 1400.00,
+    unit: "Litres",
+    ratePerUnit: 96.72,
+    amount: 135408.00,
+    paymentMethod: "CASH",
+    recordedBy: "usr-op-01",
+    recordedAt: "2026-09-28T14:00:00Z",
+    status: "Reconciled",
+    createdAt: "2026-09-28T06:00:00Z",
+    updatedAt: "2026-09-28T15:30:00Z",
+  },
+  {
+    id: "sale-06-02",
+    stationId: "stn-01",
+    shiftId: "sh-06",
+    fuelType: MOCK_FUEL_TYPES[1], // HSD
+    quantity: 1700.00,
+    unit: "Litres",
+    ratePerUnit: 89.62,
+    amount: 152354.00,
+    paymentMethod: "UPI",
+    recordedBy: "usr-op-01",
+    recordedAt: "2026-09-28T14:00:00Z",
+    status: "Reconciled",
+    createdAt: "2026-09-28T06:00:00Z",
+    updatedAt: "2026-09-28T15:30:00Z",
+  },
+  {
+    id: "sale-06-03",
+    stationId: "stn-01",
+    shiftId: "sh-06",
+    fuelType: MOCK_FUEL_TYPES[2], // XP95
+    quantity: 700.00,
+    unit: "Litres",
+    ratePerUnit: 104.50,
+    amount: 73150.00,
+    paymentMethod: "CARD",
+    recordedBy: "usr-op-01",
+    recordedAt: "2026-09-28T14:00:00Z",
+    status: "Reconciled",
+    createdAt: "2026-09-28T06:00:00Z",
+    updatedAt: "2026-09-28T15:30:00Z",
+  },
+  {
+    id: "sale-06-04",
+    stationId: "stn-01",
+    shiftId: "sh-06",
+    fuelType: MOCK_FUEL_TYPES[1], // HSD
+    quantity: 1300.00,
+    unit: "Litres",
+    ratePerUnit: 89.62,
+    amount: 116506.00,
+    paymentMethod: "CASH",
+    recordedBy: "usr-op-01",
+    recordedAt: "2026-09-28T14:00:00Z",
+    status: "Reconciled",
+    createdAt: "2026-09-28T06:00:00Z",
+    updatedAt: "2026-09-28T15:30:00Z",
+  },
+
+  // ==========================================
+  // SHIFT sh-05: Highway Super Fuels (stn-01) - 2026-09-29 Morning Shift (VERIFIED & RECONCILED)
+  // ==========================================
+  {
+    id: "sale-05-01",
+    stationId: "stn-01",
+    shiftId: "sh-05",
+    fuelType: MOCK_FUEL_TYPES[0], // MS
+    quantity: 1400.00,
+    unit: "Litres",
+    ratePerUnit: 96.72,
+    amount: 135408.00,
+    paymentMethod: "CASH",
+    recordedBy: "usr-op-01",
+    recordedAt: "2026-09-29T14:00:00Z",
+    status: "Reconciled",
+    createdAt: "2026-09-29T06:00:00Z",
+    updatedAt: "2026-09-29T16:00:00Z",
+  },
+  {
+    id: "sale-05-02",
+    stationId: "stn-01",
+    shiftId: "sh-05",
+    fuelType: MOCK_FUEL_TYPES[1], // HSD
+    quantity: 1900.00,
+    unit: "Litres",
+    ratePerUnit: 89.62,
+    amount: 170278.00,
+    paymentMethod: "UPI",
+    recordedBy: "usr-op-01",
+    recordedAt: "2026-09-29T14:00:00Z",
+    status: "Reconciled",
+    createdAt: "2026-09-29T06:00:00Z",
+    updatedAt: "2026-09-29T16:00:00Z",
+  },
+  {
+    id: "sale-05-03",
+    stationId: "stn-01",
+    shiftId: "sh-05",
+    fuelType: MOCK_FUEL_TYPES[2], // XP95
+    quantity: 400.00,
+    unit: "Litres",
+    ratePerUnit: 104.50,
+    amount: 41800.00,
+    paymentMethod: "CARD",
+    recordedBy: "usr-op-01",
+    recordedAt: "2026-09-29T14:00:00Z",
+    status: "Reconciled",
+    createdAt: "2026-09-29T06:00:00Z",
+    updatedAt: "2026-09-29T16:00:00Z",
+  },
+  {
+    id: "sale-05-04",
+    stationId: "stn-01",
+    shiftId: "sh-05",
+    fuelType: MOCK_FUEL_TYPES[1], // HSD
+    quantity: 900.00,
+    unit: "Litres",
+    ratePerUnit: 89.62,
+    amount: 80658.00,
+    paymentMethod: "CASH",
+    recordedBy: "usr-op-01",
+    recordedAt: "2026-09-29T14:00:00Z",
+    status: "Reconciled",
+    createdAt: "2026-09-29T06:00:00Z",
+    updatedAt: "2026-09-29T16:00:00Z",
+  },
+];
+
+/**
+ * Shift-Level Payment Reconciliations dataset.
+ */
+export const mockPaymentReconciliations: PaymentReconciliation[] = [
+  // Shift sh-01 (Under Reconciliation with Minor Variance)
+  {
+    id: "pr-01",
+    stationId: "stn-01",
+    shiftId: "sh-01",
+    expectedAmount: 136034.20,
+    recordedAmount: 135800.00,
+    variance: -234.20, // Shortage
+    paymentBreakdown: [
+      { method: "CASH", amount: 65000.00, transactionCount: 142, notes: "Cash bag handover" },
+      { method: "UPI", amount: 45800.00, transactionCount: 68, notes: "Static QR payments" },
+      { method: "CARD", amount: 25000.00, transactionCount: 19, notes: "PineLabs EDC terminal" },
+    ],
+    salesRecordIds: ["sale-01-01", "sale-01-02", "sale-01-03", "sale-01-04"],
+    status: "Under Reconciliation",
+    recordedBy: "usr-op-01",
+    notes: "Minor change roundoff difference on morning rush.",
+    createdAt: "2026-09-30T13:45:00Z",
+    updatedAt: "2026-09-30T14:00:00Z",
+  },
+
+  // Shift sh-03 (Reconciled Perfectly)
+  {
+    id: "pr-03",
+    stationId: "stn-01",
+    shiftId: "sh-03",
+    expectedAmount: 223574.58,
+    recordedAmount: 223574.58,
+    variance: 0.00,
+    paymentBreakdown: [
+      { method: "CASH", amount: 110000.00, transactionCount: 185 },
+      { method: "UPI", amount: 85574.58, transactionCount: 112 },
+      { method: "CARD", amount: 28000.00, transactionCount: 24 },
+    ],
+    salesRecordIds: ["sale-03-01", "sale-03-02", "sale-03-03", "sale-03-04"],
+    status: "Reconciled",
+    recordedBy: "usr-op-01",
+    reconciledBy: "usr-mgr-01",
+    reconciledAt: "2026-09-30T06:15:00Z",
+    notes: "Shift handover matched night shift EDC batch closure.",
+    createdAt: "2026-09-30T05:50:00Z",
+    updatedAt: "2026-09-30T06:15:00Z",
+  },
+
+  // Shift sh-05 (Highway Super Fuels 2026-09-29 Morning - Verified & Reconciled Perfectly)
+  {
+    id: "pr-05",
+    stationId: "stn-01",
+    shiftId: "sh-05",
+    expectedAmount: 428144.00,
+    recordedAmount: 428144.00,
+    variance: 0.00,
+    paymentBreakdown: [
+      { method: "CASH", amount: 216066.00, transactionCount: 210, notes: "Cash vault deposit" },
+      { method: "UPI", amount: 170278.00, transactionCount: 145, notes: "Direct UPI settlements" },
+      { method: "CARD", amount: 41800.00, transactionCount: 38, notes: "EDC POS settlement slips" },
+    ],
+    salesRecordIds: ["sale-05-01", "sale-05-02", "sale-05-03", "sale-05-04"],
+    status: "Reconciled",
+    recordedBy: "usr-op-01",
+    reconciledBy: "usr-mgr-01",
+    reconciledAt: "2026-09-29T16:00:00Z",
+    notes: "Perfect reconciliation. All cash and slips verified.",
+    createdAt: "2026-09-29T14:10:00Z",
+    updatedAt: "2026-09-29T16:00:00Z",
+  },
+
+  // Shift sh-06 (Highway Super Fuels 2026-09-28 Morning - Closed & Reconciled)
+  {
+    id: "pr-06",
+    stationId: "stn-01",
+    shiftId: "sh-06",
+    expectedAmount: 477418.00,
+    recordedAmount: 477418.00,
+    variance: 0.00,
+    paymentBreakdown: [
+      { method: "CASH", amount: 251914.00, transactionCount: 230 },
+      { method: "UPI", amount: 152354.00, transactionCount: 160 },
+      { method: "CARD", amount: 73150.00, transactionCount: 45 },
+    ],
+    salesRecordIds: ["sale-06-01", "sale-06-02", "sale-06-03", "sale-06-04"],
+    status: "Reconciled",
+    recordedBy: "usr-op-01",
+    reconciledBy: "usr-mgr-01",
+    reconciledAt: "2026-09-28T15:30:00Z",
+    notes: "Shift closed and archived.",
+    createdAt: "2026-09-28T14:05:00Z",
+    updatedAt: "2026-09-28T16:30:00Z",
+  },
+
+  // Shift sh-04 (Reconciled)
+  {
+    id: "pr-04",
+    stationId: "stn-01",
+    shiftId: "sh-04",
+    expectedAmount: 131165.40,
+    recordedAmount: 131165.40,
+    variance: 0.00,
+    paymentBreakdown: [
+      { method: "CASH", amount: 72000.00, transactionCount: 96 },
+      { method: "UPI", amount: 44165.40, transactionCount: 54 },
+      { method: "CARD", amount: 15000.00, transactionCount: 12 },
+    ],
+    salesRecordIds: [],
+    status: "Reconciled",
+    recordedBy: "usr-op-01",
+    reconciledBy: "usr-mgr-01",
+    reconciledAt: "2026-09-29T22:10:00Z",
+    createdAt: "2026-09-29T21:45:00Z",
+    updatedAt: "2026-09-29T22:10:00Z",
+  },
+];
