@@ -23,6 +23,8 @@ import {
   Activity,
   CheckSquare,
   AlertTriangle,
+  Ruler,
+  IndianRupee,
   MessageSquare,
 } from "lucide-react";
 import { UserRole, AppPlane } from "@/types/common";
@@ -262,6 +264,24 @@ export const BUNKOS_NAVIGATION_ITEMS: NavItem[] = [
     label: "Meter Readings",
     href: ROUTES.MANAGER.METER_READINGS,
     icon: Gauge,
+    group: "Daily Operations",
+    allowedRoles: ["STATION_MANAGER"],
+    plane: "WEB",
+  },
+  {
+    id: "manager-dip-readings",
+    label: "Daily Dip Readings",
+    href: ROUTES.MANAGER.DIP_READINGS,
+    icon: Ruler,
+    group: "Daily Operations",
+    allowedRoles: ["STATION_MANAGER"],
+    plane: "WEB",
+  },
+  {
+    id: "manager-fuel-prices",
+    label: "Fuel Price Updates",
+    href: ROUTES.MANAGER.FUEL_PRICES,
+    icon: IndianRupee,
     group: "Daily Operations",
     allowedRoles: ["STATION_MANAGER"],
     plane: "WEB",

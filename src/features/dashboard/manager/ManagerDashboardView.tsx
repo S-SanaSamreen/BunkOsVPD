@@ -32,6 +32,8 @@ import {
   BarChart3,
   ChevronRight,
   ExternalLink,
+  Ruler,
+  IndianRupee,
 } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { ROUTES } from "@/lib/constants/routes";
@@ -67,14 +69,14 @@ export function ManagerDashboardView() {
   ];
 
   const quickActions = [
+    { label: "Dip Readings", href: ROUTES.MANAGER.DIP_READINGS, icon: Ruler },
+    { label: "Price Update", href: ROUTES.MANAGER.FUEL_PRICES, icon: IndianRupee },
     { label: "Dispensers", href: ROUTES.MANAGER.DISPENSERS, icon: Gauge },
     { label: "Compliance", href: ROUTES.MANAGER.COMPLIANCE, icon: FileCheck2 },
     { label: "Maintenance", href: ROUTES.MANAGER.MAINTENANCE, icon: Wrench },
     { label: "Variances", href: ROUTES.MANAGER.VARIANCES, icon: AlertTriangle },
     { label: "Verification", href: ROUTES.MANAGER.VERIFICATION, icon: CheckSquare },
     { label: "Reports", href: ROUTES.MANAGER.REPORTS, icon: Layers },
-    { label: "Analytics", href: ROUTES.MANAGER.ANALYTICS, icon: BarChart3 },
-    { label: "Pump Attendants", href: ROUTES.MANAGER.ATTENDANTS, icon: Users },
   ];
 
   return (
