@@ -15,10 +15,10 @@ export default function ComplaintPage() {
     setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
-    addSubmission({ type: "complaint", stationId: "stn-001", ...form });
+    await addSubmission({ type: "complaint", stationId: "stn-001", ...form });
     setLoading(false);
     setSubmitted(true);
   }
