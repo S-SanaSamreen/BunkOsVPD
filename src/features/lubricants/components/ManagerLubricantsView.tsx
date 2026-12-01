@@ -1,0 +1,530 @@
+"use client";
+
+import * as React from "react";
+import {
+  Droplets,
+  Search,
+  RefreshCw,
+  CheckCircle2,
+  RotateCcw,
+  Gauge,
+  Package,
+  IndianRupee,
+  Clock,
+  CheckCheck,
+} from "lucide-react";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { LUBRICANT_CATEGORIES } from "@/mocks/lubricants/lubricantMockData";
+import { LubricantCategory, LubricantSaleEntry, LubricantSaleStatus } from "@/types/lubricants";
+import { useLubricants } from "../hooks/useLubricants";
+import {
+  formatLubricantBaseQty,
+  formatLubricantEntryQty,
+} from "../services/lubricantService";
+import { LubricantStatusBadge } from "./LubricantStatusBadge";
+import { useShell } from "@/components/layout/ShellContext";
+import { useAuth } from "@/lib/auth/AuthContext";
+import { formatCurrency } from "@/lib/utils";
+
+export function ManagerLubricantsView() {
+  const { currentStation } = useShell();
+  const { user } = useAuth();
+  const stationId = currentStation?.id || user?.stationId || "stn-01";
+  const managerName = user?.fullName || "Rajesh Kumar";
+
+  const {
+    catalog,
+    entries,
+    summary,
+    filter,
+    setFilter,
+    isLoading,
+    isMutating,
+    error,
+    refetch,
+    verifyEntry,
+    returnEntry,
+    verifyAllSubmitted,
+  } = useLubricants({ stationId });
+
+  React.useEffect(() => {
+    setFilter((prev) => ({ ...prev, stationId }));
+  }, [stationId, setFilter]);
+
+  const [activeTab, setActiveTab] = React.useState<"submissions" | "catalog">("submissions");
+  const [returnTarget, setReturnTarget] = React.useState<LubricantSaleEntry | null>(null);
+  const [returnReason, setReturnReason] = React.useState("");
+  const [catalogSearch, setCatalogSearch] = React.useState("");
+  const [catalogCategory, setCatalogCategory] = React.useState<LubricantCategory | "ALL">("ALL");
+
+  const handleConfirmReturn = async () => {
+    if (!returnTarget || !returnReason.trim()) return;
+    await returnEntry(returnTarget.id, returnReason.trim());
+    setReturnTarget(null);
+    setReturnReason("");
+  };
+
+  const filteredCatalog = React.useMemo(() => {
+    return catalog.filter((item) => {
+      if (catalogCategory !== "ALL" && item.category !== catalogCategory) return false;
+      if (catalogSearch.trim()) {
+        const q = catalogSearch.toLowerCase().trim();
+        return (
+          item.name.toLowerCase().includes(q) ||
+          item.subCategory.toLowerCase().includes(q) ||
+          item.gradeOrVariant.toLowerCase().includes(q) ||
+          item.vehicleApplication.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [catalog, catalogCategory, catalogSearch]);
+
+  const pendingCount = summary?.pendingVerificationCount ?? 0;
+
+  return (
+    <div className="flex flex-col gap-6 p-4 md:p-8 max-w-7xl mx-auto w-full select-none">
+      <PageHeader
+        title="Lubricants &amp; Additives Management"
+        description="Monitor attendant opening &amp; closing lubricant stock readings, verify shift sales (ml, packets, bottles, cans, jars &amp; buckets), and inspect station lubricant SKUs."
+        actions={
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => refetch()}
+              disabled={isLoading}
+              className="h-9"
+            >
+              <RefreshCw className={`h-4 w-4 mr-1.5 ${isLoading ? "animate-spin" : ""}`} />
+              Refresh
+            </Button>
+            {pendingCount > 0 && (
+              <Button
+                size="sm"
+                onClick={() => verifyAllSubmitted(stationId, managerName)}
+                disabled={isMutating}
+                className="h-9 gap-1.5"
+              >
+                <CheckCheck className="h-4 w-4" />
+                Verify All Submitted ({pendingCount})
+              </Button>
+            )}
+          </div>
+        }
+      />
+
+      {error && (
+        <Alert variant="destructive">
+          <AlertTitle>Error</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      {/* Top KPI Grid */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card className="border-border bg-card shadow-xs">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Total Lubricant Revenue</span>
+              <IndianRupee className="h-4 w-4 text-emerald-600" />
+            </div>
+            <p className="text-2xl font-bold font-mono mt-1">
+              {formatCurrency(summary?.totalRevenue ?? 0)}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">
+              Across {summary?.totalEntries ?? 0} recorded line(s)
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-border bg-card shadow-xs">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Opening vs Closing Stock</span>
+              <Gauge className="h-4 w-4 text-primary" />
+            </div>
+            <p className="text-lg font-bold font-mono mt-1">
+              {summary?.totalOpeningQty ?? 0}{" "}
+              <span className="text-xs font-normal text-muted-foreground">/</span>{" "}
+              {summary?.totalClosingQty ?? 0}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1 font-mono">
+              Sold (Open − Close): {summary?.totalSoldQty ?? 0} unit(s)
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-border bg-card shadow-xs">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Volume, Packets &amp; Grease</span>
+              <Package className="h-4 w-4 text-primary" />
+            </div>
+            <p className="text-2xl font-bold font-mono mt-1">
+              {formatLubricantBaseQty(summary?.totalLiquidMl ?? 0, "ml")}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1 font-mono">
+              {summary?.totalPacketsSold ?? 0} Packets •{" "}
+              {formatLubricantBaseQty(summary?.totalGreaseGrams ?? 0, "g")} Grease
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-border bg-card shadow-xs">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Verification Queue</span>
+              <Clock className="h-4 w-4 text-amber-600" />
+            </div>
+            <p className="text-2xl font-bold font-mono mt-1">{pendingCount}</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              {summary?.verifiedCount ?? 0} Verified • {summary?.returnedCount ?? 0} Returned
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Category Breakdown Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        {LUBRICANT_CATEGORIES.map((cat) => {
+          const catStats = summary?.categoryTotals[cat] || { units: 0, revenue: 0 };
+          return (
+            <Card key={cat} className="border-border bg-card shadow-xs">
+              <CardContent className="p-3.5">
+                <p className="text-xs font-semibold text-foreground truncate" title={cat}>
+                  {cat}
+                </p>
+                <p className="text-base font-bold font-mono mt-1">
+                  {formatCurrency(catStats.revenue)}
+                </p>
+                <p className="text-[11px] text-muted-foreground font-mono">
+                  {catStats.units} unit(s) sold
+                </p>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* Tabs */}
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "submissions" | "catalog")}>
+        <TabsList>
+          <TabsTrigger value="submissions" className="text-xs">
+            Attendant Stock Ledger ({entries.length})
+          </TabsTrigger>
+          <TabsTrigger value="catalog" className="text-xs">
+            Bunk Lubricant Catalog ({catalog.length} SKUs)
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="submissions" className="space-y-4 mt-4">
+          {/* Filters */}
+          <Card className="border-border bg-card shadow-xs">
+            <CardContent className="p-3 flex flex-col sm:flex-row gap-3">
+              <div className="relative flex-1">
+                <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                <Input
+                  placeholder="Search product, grade, pack, attendant..."
+                  value={filter.search || ""}
+                  onChange={(e) =>
+                    setFilter((prev) => ({ ...prev, search: e.target.value }))
+                  }
+                  className="pl-9 h-9 text-xs"
+                />
+              </div>
+
+              <Select
+                value={filter.category || "ALL"}
+                onValueChange={(v) =>
+                  setFilter((prev) => ({
+                    ...prev,
+                    category: v as LubricantCategory | "ALL",
+                  }))
+                }
+              >
+                <SelectTrigger className="w-full sm:w-52 h-9 text-xs">
+                  <SelectValue placeholder="All Categories" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL" className="text-xs">All Categories</SelectItem>
+                  {LUBRICANT_CATEGORIES.map((cat) => (
+                    <SelectItem key={cat} value={cat} className="text-xs">
+                      {cat}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select
+                value={filter.status || "ALL"}
+                onValueChange={(v) =>
+                  setFilter((prev) => ({
+                    ...prev,
+                    status: v as LubricantSaleStatus | "ALL",
+                  }))
+                }
+              >
+                <SelectTrigger className="w-full sm:w-44 h-9 text-xs">
+                  <SelectValue placeholder="All Statuses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL" className="text-xs">All Statuses</SelectItem>
+                  <SelectItem value="Submitted" className="text-xs">Sent to Manager</SelectItem>
+                  <SelectItem value="Verified" className="text-xs">Verified</SelectItem>
+                  <SelectItem value="Returned" className="text-xs">Returned</SelectItem>
+                  <SelectItem value="Draft" className="text-xs">Draft</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Input
+                type="date"
+                value={filter.saleDate || ""}
+                onChange={(e) =>
+                  setFilter((prev) => ({ ...prev, saleDate: e.target.value || undefined }))
+                }
+                className="w-full sm:w-36 h-9 text-xs font-mono"
+              />
+            </CardContent>
+          </Card>
+
+          {/* Table */}
+          <Card className="border-border bg-card shadow-xs">
+            <CardContent className="p-0">
+              {entries.length === 0 ? (
+                <div className="p-10 text-center space-y-2">
+                  <Droplets className="h-8 w-8 text-muted-foreground mx-auto opacity-60" />
+                  <p className="text-sm font-medium">No lubricant entries match your filters</p>
+                  <p className="text-xs text-muted-foreground">
+                    Attendant opening and closing stock submissions will appear here automatically.
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Date / Shift</TableHead>
+                        <TableHead>Attendant</TableHead>
+                        <TableHead>Lubricant Product</TableHead>
+                        <TableHead>Pack / Unit</TableHead>
+                        <TableHead className="text-center">Opening</TableHead>
+                        <TableHead className="text-center">Closing</TableHead>
+                        <TableHead>Sold (Open − Close)</TableHead>
+                        <TableHead className="text-right">Revenue</TableHead>
+                        <TableHead className="text-center">Status</TableHead>
+                        <TableHead className="text-right">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {entries.map((entry) => (
+                        <TableRow key={entry.id}>
+                          <TableCell className="text-xs font-mono">
+                            <p className="font-semibold text-foreground">{entry.saleDate}</p>
+                            <p className="text-[10px] text-muted-foreground">{entry.shiftCode}</p>
+                          </TableCell>
+                          <TableCell className="text-xs font-medium">
+                            {entry.attendantName}
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            <p className="font-semibold text-foreground">{entry.productName}</p>
+                            <p className="text-[10px] text-muted-foreground">{entry.category}</p>
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            <Badge variant="outline" className="text-[10px]">
+                              {entry.packLabel}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-center font-mono text-xs font-semibold">
+                            {entry.openingQty}
+                          </TableCell>
+                          <TableCell className="text-center font-mono text-xs text-muted-foreground font-semibold">
+                            {entry.closingQty}
+                          </TableCell>
+                          <TableCell className="text-xs font-mono">
+                            {formatLubricantEntryQty(entry)}
+                          </TableCell>
+                          <TableCell className="text-right font-mono text-xs font-bold">
+                            {formatCurrency(entry.totalAmount)}
+                          </TableCell>
+                          <TableCell className="text-center">
+                            <LubricantStatusBadge status={entry.status} size="sm" />
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {entry.status === "Submitted" ? (
+                              <div className="flex items-center justify-end gap-1.5">
+                                <Button
+                                  variant="default"
+                                  size="sm"
+                                  className="h-7 text-[11px] px-2 gap-1"
+                                  disabled={isMutating}
+                                  onClick={() => verifyEntry(entry.id, managerName)}
+                                >
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  Verify
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-7 text-[11px] px-2 gap-1 text-rose-600"
+                                  disabled={isMutating}
+                                  onClick={() => {
+                                    setReturnTarget(entry);
+                                    setReturnReason("");
+                                  }}
+                                >
+                                  <RotateCcw className="h-3 w-3" />
+                                  Return
+                                </Button>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-muted-foreground">
+                                {entry.verifiedBy ? `By ${entry.verifiedBy}` : "—"}
+                              </span>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="catalog" className="space-y-4 mt-4">
+          <Card className="border-border bg-card shadow-xs">
+            <CardContent className="p-3 flex flex-col sm:flex-row gap-3">
+              <div className="relative flex-1">
+                <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                <Input
+                  placeholder="Filter station lubricant catalog..."
+                  value={catalogSearch}
+                  onChange={(e) => setCatalogSearch(e.target.value)}
+                  className="pl-9 h-9 text-xs"
+                />
+              </div>
+              <Select
+                value={catalogCategory}
+                onValueChange={(v) => setCatalogCategory(v as LubricantCategory | "ALL")}
+              >
+                <SelectTrigger className="w-full sm:w-56 h-9 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL" className="text-xs">All Categories</SelectItem>
+                  {LUBRICANT_CATEGORIES.map((cat) => (
+                    <SelectItem key={cat} value={cat} className="text-xs">
+                      {cat}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </CardContent>
+          </Card>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {filteredCatalog.map((item) => (
+              <Card key={item.id} className="border-border bg-card shadow-xs">
+                <CardHeader className="p-3.5 pb-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <CardTitle className="text-xs font-bold">{item.name}</CardTitle>
+                      <CardDescription className="text-[11px] mt-0.5">
+                        {item.category} • {item.subCategory}
+                      </CardDescription>
+                    </div>
+                    <Badge variant="secondary" className="text-[10px] font-mono shrink-0">
+                      {item.gradeOrVariant}
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="p-3.5 pt-1 space-y-2">
+                  <p className="text-[11px] text-muted-foreground">
+                    Use: {item.vehicleApplication}
+                  </p>
+                  <div className="flex flex-wrap gap-1">
+                    {item.packOptions.map((pk) => (
+                      <Badge key={pk.id} variant="outline" className="text-[10px] font-mono">
+                        {pk.label} • ₹{pk.defaultRate}
+                      </Badge>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </TabsContent>
+      </Tabs>
+
+      {/* Return for Correction Dialog */}
+      <Dialog open={!!returnTarget} onOpenChange={(open) => !open && setReturnTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Return Lubricant Reading for Correction</DialogTitle>
+            <DialogDescription>
+              Specify what needs to be corrected for {returnTarget?.productName} ({returnTarget?.packLabel}).
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <Label htmlFor="return-reason" className="text-xs">
+              Manager Correction Reason
+            </Label>
+            <Textarea
+              id="return-reason"
+              placeholder="e.g., Closing count does not match shelf stock..."
+              value={returnReason}
+              onChange={(e) => setReturnReason(e.target.value)}
+              rows={3}
+              className="text-xs"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReturnTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleConfirmReturn}
+              disabled={!returnReason.trim() || isMutating}
+            >
+              Return to Attendant
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

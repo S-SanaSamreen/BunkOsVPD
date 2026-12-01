@@ -14,6 +14,7 @@ import { TankStatusCard } from "@/components/dashboard/DashboardStatusCard";
 import { DashboardLoadingState } from "@/components/dashboard/DashboardLoadingState";
 import { DashboardErrorState } from "@/components/dashboard/DashboardErrorState";
 import { ManagerDomainOverviewCards } from "./ManagerDomainOverviewCards";
+import { ManagerLubricantsSummaryWidget } from "@/features/lubricants/components/ManagerLubricantsSummaryWidget";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,7 @@ import {
   ExternalLink,
   Ruler,
   IndianRupee,
+  Package,
 } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { ROUTES } from "@/lib/constants/routes";
@@ -72,11 +74,13 @@ export function ManagerDashboardView() {
     { label: "Dip Readings", href: ROUTES.MANAGER.DIP_READINGS, icon: Ruler },
     { label: "Price Update", href: ROUTES.MANAGER.FUEL_PRICES, icon: IndianRupee },
     { label: "Dispensers", href: ROUTES.MANAGER.DISPENSERS, icon: Gauge },
+    { label: "Lubricants", href: ROUTES.MANAGER.LUBRICANTS, icon: Package },
     { label: "Compliance", href: ROUTES.MANAGER.COMPLIANCE, icon: FileCheck2 },
     { label: "Maintenance", href: ROUTES.MANAGER.MAINTENANCE, icon: Wrench },
     { label: "Variances", href: ROUTES.MANAGER.VARIANCES, icon: AlertTriangle },
     { label: "Verification", href: ROUTES.MANAGER.VERIFICATION, icon: CheckSquare },
     { label: "Reports", href: ROUTES.MANAGER.REPORTS, icon: Layers },
+    { label: "Pump Attendants", href: ROUTES.MANAGER.ATTENDANTS, icon: Users },
   ];
 
   return (
@@ -107,7 +111,7 @@ export function ManagerDashboardView() {
             Direct navigation across station modules
           </span>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-5 xl:grid-cols-5 gap-2.5">
           {quickActions.map((action) => {
             const Icon = action.icon;
             return (
@@ -133,6 +137,9 @@ export function ManagerDashboardView() {
 
       {/* 4. Domain Operations Overview Cards */}
       <ManagerDomainOverviewCards stationId={currentStation?.id || data.stationId} />
+
+      {/* 4.5 Lubricants & Additives Sales Handover (from Pump Attendants) */}
+      <ManagerLubricantsSummaryWidget stationId={currentStation?.id || data.stationId} />
 
       {/* 5. Hourly Dispense Rate & Tank Stock Gauges */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

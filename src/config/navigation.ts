@@ -26,6 +26,7 @@ import {
   Ruler,
   IndianRupee,
   MessageSquare,
+  Package,
 } from "lucide-react";
 import { UserRole, AppPlane } from "@/types/common";
 import { ROUTES } from "@/lib/constants/routes";
@@ -296,6 +297,15 @@ export const BUNKOS_NAVIGATION_ITEMS: NavItem[] = [
     plane: "WEB",
   },
   {
+    id: "manager-lubricants",
+    label: "Lubricants Sales",
+    href: ROUTES.MANAGER.LUBRICANTS,
+    icon: Package,
+    group: "Daily Operations",
+    allowedRoles: ["STATION_MANAGER"],
+    plane: "WEB",
+  },
+  {
     id: "manager-inventory",
     label: "Fuel Inventory",
     href: ROUTES.MANAGER.INVENTORY,
@@ -467,6 +477,15 @@ export const BUNKOS_NAVIGATION_ITEMS: NavItem[] = [
     label: "Fuel Dispensing",
     href: ROUTES.ATTENDANT.FUEL_DISPENSING,
     icon: Droplets,
+    group: "Duty Session",
+    allowedRoles: ["PUMP_OPERATOR"],
+    plane: "WEB",
+  },
+  {
+    id: "attendant-lubricants",
+    label: "Lubricants Sales",
+    href: ROUTES.ATTENDANT.LUBRICANTS,
+    icon: Package,
     group: "Duty Session",
     allowedRoles: ["PUMP_OPERATOR"],
     plane: "WEB",

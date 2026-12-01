@@ -1,8 +1,12 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useDashboardData } from "@/features/dashboard/hooks/useDashboardData";
 import { dashboardService } from "@/features/dashboard/services/dashboardService";
+import { useLubricants } from "@/features/lubricants/hooks/useLubricants";
+import { formatLubricantBaseQty } from "@/features/lubricants/services/lubricantService";
+import { getTodayDateString } from "@/mocks/lubricants/lubricantMockData";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { DashboardMetricGrid } from "@/components/dashboard/DashboardMetricGrid";
 import { DashboardLoadingState } from "@/components/dashboard/DashboardLoadingState";
@@ -20,8 +24,11 @@ import {
   FileText,
   AlertCircle,
   CreditCard,
+  Droplets,
+  ChevronRight,
 } from "lucide-react";
 import { formatCurrency, formatVolume, formatMeterReading } from "@/lib/utils";
+import { ROUTES } from "@/lib/constants/routes";
 
 export function AttendantDashboardView() {
   const fetcher = React.useCallback(
@@ -30,6 +37,7 @@ export function AttendantDashboardView() {
   );
 
   const { data, isLoading, isRefreshing, error, refresh } = useDashboardData(fetcher);
+  const { summary: lubSummary } = useLubricants({ saleDate: getTodayDateString() });
 
   if (isLoading) {
     return <DashboardLoadingState />;
@@ -223,6 +231,48 @@ export function AttendantDashboardView() {
           </CardContent>
         </Card>
       </div>
+
+      {/* 3.5 Lubricants Sales Quick Module (Opening & Closing Stock) */}
+      <Card className="border-border bg-card shadow-xs">
+        <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="h-10 w-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <Droplets className="h-5 w-5" />
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-sm font-semibold text-foreground">
+                  Lubricants &amp; Additives Stock Readings
+                </h3>
+                <Badge variant="outline" size="sm" className="text-[10px] font-mono">
+                  {lubSummary?.totalEntries ?? 0} Items Logged Today
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Log 4T, PCMO, DEO, 2T pouches (ml/packets), Gear/ATF oils, Coolants, Brake fluid, AP3/MP3 Grease, DEF/AdBlue &amp; Distilled Water — auto-routed to Manager Dashboard.
+              </p>
+              <div className="flex items-center gap-4 text-[11px] font-mono text-muted-foreground pt-0.5 flex-wrap">
+                <span>
+                  Today Total: <strong className="text-foreground">{formatCurrency(lubSummary?.totalRevenue ?? 0)}</strong>
+                </span>
+                <span>
+                  Liquid: <strong className="text-foreground">{formatLubricantBaseQty(lubSummary?.totalLiquidMl ?? 0, "ml")}</strong>
+                </span>
+                <span>
+                  Packets: <strong className="text-foreground">{lubSummary?.totalPacketsSold ?? 0}</strong>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <Button asChild size="sm" className="text-xs font-semibold gap-1.5 shrink-0">
+            <Link href={ROUTES.ATTENDANT.LUBRICANTS}>
+              <span>Enter Lubricants Sales</span>
+              <ChevronRight className="h-4 w-4" />
+            </Link>
+          </Button>
+        </CardContent>
+      </Card>
 
       {/* 4. Recent Customer Slips & Shift Alerts */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
