@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { Plus, SearchX, AlertCircle, RefreshCw, SlidersHorizontal, Fuel, History } from "lucide-react";
+import Link from "next/link";
+import { Plus, SearchX, AlertCircle, RefreshCw, SlidersHorizontal, Fuel, History, Ruler } from "lucide-react";
+import { ROUTES } from "@/lib/constants/routes";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -137,18 +139,26 @@ export function InventoryManagementView({ forcedRole }: InventoryManagementViewP
             )}
 
             {isManager && (
-              <Button
-                variant="default"
-                size="sm"
-                onClick={() => {
-                  setSelectedInventory(null);
-                  setAdjustmentDialogOpen(true);
-                }}
-                className="h-9"
-              >
-                <Plus className="h-4 w-4 mr-1.5" />
-                Request Adjustment
-              </Button>
+              <>
+                <Button variant="outline" size="sm" asChild className="h-9">
+                  <Link href={ROUTES.MANAGER.DIP_READINGS}>
+                    <Ruler className="h-4 w-4 mr-1.5" />
+                    Daily Dip Readings
+                  </Link>
+                </Button>
+                <Button
+                  variant="default"
+                  size="sm"
+                  onClick={() => {
+                    setSelectedInventory(null);
+                    setAdjustmentDialogOpen(true);
+                  }}
+                  className="h-9"
+                >
+                  <Plus className="h-4 w-4 mr-1.5" />
+                  Request Adjustment
+                </Button>
+              </>
             )}
           </div>
         }
