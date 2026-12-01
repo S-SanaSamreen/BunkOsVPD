@@ -19,15 +19,16 @@ export function CustomerFeedbackView() {
 
   React.useEffect(() => {
     setOrigin(window.location.origin);
-    setSubmissions(getSubmissions());
+    getSubmissions().then((data) => setSubmissions(data));
   }, []);
 
-  function refresh() {
-    setSubmissions(getSubmissions());
+  async function refresh() {
+    const data = await getSubmissions();
+    setSubmissions(data);
   }
 
-  function handleMarkReviewed(id: string) {
-    markReviewed(id);
+  async function handleMarkReviewed(id: string) {
+    await markReviewed(id);
     refresh();
   }
 

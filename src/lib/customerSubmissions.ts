@@ -12,31 +12,27 @@ export interface CustomerSubmission {
   status: "new" | "reviewed";
 }
 
-const KEY = "bunkos_customer_submissions";
-
-export function getSubmissions(): CustomerSubmission[] {
-  if (typeof window === "undefined") return [];
-  try {
-    return JSON.parse(localStorage.getItem(KEY) || "[]");
-  } catch {
-    return [];
-  }
+export async function getSubmissions(): Promise<CustomerSubmission[]> {
+  const res = await fetch("/api/submissions", { cache: "no-store" });
+  if (!res.ok) return [];
+  return res.json();
 }
 
-export function addSubmission(data: Omit<CustomerSubmission, "id" | "submittedAt" | "status">): CustomerSubmission {
-  const submission: CustomerSubmission = {
-    ...data,
-    id: `sub-${Date.now()}`,
-    submittedAt: new Date().toISOString(),
-    status: "new",
-  };
-  const all = getSubmissions();
-  all.unshift(submission);
-  localStorage.setItem(KEY, JSON.stringify(all));
-  return submission;
+export async function addSubmission(
+  data: Omit<CustomerSubmission, "id" | "submittedAt" | "status">
+): Promise<CustomerSubmission> {
+  const res = await fetch("/api/submissions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  return res.json();
 }
 
-export function markReviewed(id: string) {
-  const all = getSubmissions().map((s) => (s.id === id ? { ...s, status: "reviewed" as const } : s));
-  localStorage.setItem(KEY, JSON.stringify(all));
+export async function markReviewed(id: string): Promise<void> {
+  await fetch("/api/submissions", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+  });
 }
