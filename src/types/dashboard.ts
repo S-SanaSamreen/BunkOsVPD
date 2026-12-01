@@ -127,6 +127,7 @@ export interface AttendantDutySummary {
   }>;
   totalCashCollected: number;
   totalUpiCollected: number;
+  totalCardCollected: number;
   handoverSubmitted: boolean;
   handoverVerified: boolean;
 }

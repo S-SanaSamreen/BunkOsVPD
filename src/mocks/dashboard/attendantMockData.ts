@@ -39,6 +39,7 @@ export const mockAttendantDashboardData: AttendantDashboardData = {
     ],
     totalCashCollected: 98450,
     totalUpiCollected: 83120,
+    totalCardCollected: 41600,
     handoverSubmitted: false,
     handoverVerified: false,
   },
