@@ -76,6 +76,11 @@ export function AttendantSalesView() {
   const [notes, setNotes] = React.useState("");
   const [saveSuccess, setSaveSuccess] = React.useState(false);
   const [localError, setLocalError] = React.useState<string | null>(null);
+  // File attachments for each payment method
+  const [cashFile, setCashFile] = React.useState<string | File | null>(null);
+  const [upiFile, setUpiFile] = React.useState<string | File | null>(null);
+  const [cardFile, setCardFile] = React.useState<string | File | null>(null);
+  const [otherFile, setOtherFile] = React.useState<string | File | null>(null);
 
   // Existing reconciliation for this shift
   const existingRecon = React.useMemo<PaymentReconciliation | null>(() => {
@@ -214,6 +219,13 @@ export function AttendantSalesView() {
         otherAmount: numOther > 0 ? numOther : undefined,
         notes: notes.trim() || undefined,
         status: "Draft",
+        // Include attachments for each payment method
+        attachments: {
+          cash: cashFile ? (typeof cashFile === "string" ? cashFile : URL.createObjectURL(cashFile)) : undefined,
+          upi: upiFile ? (typeof upiFile === "string" ? upiFile : URL.createObjectURL(upiFile)) : undefined,
+          card: cardFile ? (typeof cardFile === "string" ? cardFile : URL.createObjectURL(cardFile)) : undefined,
+          other: otherFile ? (typeof otherFile === "string" ? otherFile : URL.createObjectURL(otherFile)) : undefined,
+        },
       };
 
       await saveSalesAndPayment(payload);
@@ -348,6 +360,12 @@ export function AttendantSalesView() {
                     {methodDef?.label || item.method}
                   </span>
                   <span className="font-mono font-bold">{formatCurrency(item.amount)}</span>
+                  {item.notes && (
+                    <div className="mt-1 text-xs">
+                      <span className="font-medium">Notes:</span>
+                      <span className="font-mono text-[10px]">{item.notes}</span>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -376,6 +394,15 @@ export function AttendantSalesView() {
                   const [value, setValue] = stateMap[pm.key];
                   const Icon = pm.icon;
 
+                  // File attachment state for each method
+                  const fileStateMap: Record<string, [string | File | null, (v: string | File | null) => void]> = {
+                    cash: [cashFile, setCashFile],
+                    upi: [upiFile, setUpiFile],
+                    card: [cardFile, setCardFile],
+                    other: [otherFile, setOtherFile],
+                  };
+                  const [fileValue, setFileValue] = fileStateMap[pm.key];
+
                   return (
                     <div key={pm.key} className="space-y-1.5">
                       <Label
@@ -396,6 +423,67 @@ export function AttendantSalesView() {
                         disabled={isMutating}
                         className="h-9 font-mono text-xs font-semibold"
                       />
+                      {/* File upload input for receipts */}
+                      <div className="mt-2">
+                        <Label className="text-xs text-muted-foreground">
+                          <Icon className={`h-3.5 w-3.5 mt-0.5 me-1`} /> Attachment
+                        </Label>
+                        <Input
+                          type="file"
+                          id={`${pm.key}-file`}
+                          accept="image/*, application/pdf, .jpg, .png, .jpeg"
+                          className="mt-1 block w-full text-sm text-muted-foreground file-upload-input"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) {
+                              // Validate file type
+                              const allowedTypes = ["image/jpeg", "image/png", "image/jpg", "application/pdf"];
+                              if (allowedTypes.includes(file.type) || file.name.match(/\.(jpg|jpeg|png|pdf)$/i)) {
+                                // Validate file size (max 5MB)
+                                if (file.size <= 5 * 1024 * 1024) {
+                                  setFileValue(file);
+                                  // Create preview URL
+                                  const reader = new FileReader();
+                                  reader.onload = (e) => {
+                                    setFileValue(e.target?.result as string | File | null);
+                                  };
+                                  reader.readAsDataURL(file);
+                                } else {
+                                  setLocalError("File size must be less than 5MB.");
+                                  setFileValue(null);
+                                  e.target.value = "";
+                                }
+                              } else {
+                                setLocalError("Allowed files: JPG, PNG, PDF.");
+                                setFileValue(null);
+                                e.target.value = "";
+                              }
+                            }
+                          }}
+                        />
+                        {typeof fileValue === "string" && (
+                          <div className="mt-1 text-xs">
+                            <span className="font-medium">Preview:</span>
+                            <img
+                              src={fileValue}
+                              alt="attachment-preview"
+                              className="h-6 w-6 object-cover rounded mt-1"
+                            />
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="ml-2"
+                              onClick={(ev) => {
+                                setFileValue(null);
+                                const input = document.getElementById(`${pm.key}-file`) as HTMLInputElement | null;
+                                if (input) input.value = "";
+                              }}
+                            >
+                              <Loader2 className="h-3 w-3" /> Clear
+                            </Button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   );
                 })}

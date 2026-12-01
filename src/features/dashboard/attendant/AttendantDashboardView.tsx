@@ -19,6 +19,7 @@ import {
   QrCode,
   FileText,
   AlertCircle,
+  CreditCard,
 } from "lucide-react";
 import { formatCurrency, formatVolume, formatMeterReading } from "@/lib/utils";
 
@@ -189,6 +190,21 @@ export function AttendantDashboardView() {
                   {formatCurrency(data.dutyAssignment.totalUpiCollected)}
                 </span>
               </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-border/60">
+                <div className="flex items-center gap-2">
+                  <div className="h-7 w-7 rounded bg-violet-100 dark:bg-violet-950/50 flex items-center justify-center text-violet-700">
+                    <CreditCard className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-foreground">Card / POS Collection</p>
+                    <p className="text-[10px] text-muted-foreground">Debit & credit card swipes</p>
+                  </div>
+                </div>
+                <span className="font-mono text-sm font-bold text-foreground">
+                  {formatCurrency(data.dutyAssignment.totalCardCollected)}
+                </span>
+              </div>
             </div>
 
             <div className="p-3 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800/60 flex items-center justify-between">
@@ -196,7 +212,7 @@ export function AttendantDashboardView() {
                 Total Shift Revenue:
               </span>
               <span className="text-base font-bold font-mono text-emerald-800 dark:text-emerald-300">
-                {formatCurrency(data.dutyAssignment.totalCashCollected + data.dutyAssignment.totalUpiCollected)}
+                {formatCurrency(data.dutyAssignment.totalCashCollected + data.dutyAssignment.totalUpiCollected + data.dutyAssignment.totalCardCollected)}
               </span>
             </div>
 

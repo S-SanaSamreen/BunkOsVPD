@@ -60,6 +60,7 @@ export const ROUTES = {
     PUMP_ATTENDANTS: "/manager/pump-attendants",
     STAFF: "/manager/attendants",
     SETTINGS: "/manager/settings",
+    FEEDBACK: "/manager/feedback",
   },
 
   // Web Plane: Pump Attendant / Operator (Record + Submit)

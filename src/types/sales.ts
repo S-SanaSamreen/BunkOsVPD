@@ -92,6 +92,13 @@ export interface SalesFormData {
   otherAmount?: number;
   notes?: string;
   status: "Draft" | "Submitted";
+  /** Attachments/receipts for each payment method */
+  attachments?: {
+    cash?: string; // file URL or base64 string
+    upi?: string;
+    card?: string;
+    other?: string;
+  };
 }
 
 /**
