@@ -46,6 +46,22 @@ export interface LubricantProduct {
   defaultPackId: string;
 }
 
+export interface LubricantCatalogInput {
+  id?: string;
+  name: string;
+  category: LubricantCategory;
+  subCategory: string;
+  gradeOrVariant: string;
+  vehicleApplication: string;
+  packLabel: string;
+  unitKind: LubricantUnitKind;
+  unitLabel: string;
+  netQuantity: number;
+  netUnit: LubricantNetUnit;
+  defaultRate: number;
+  packOptions?: LubricantPackOption[];
+}
+
 export interface LubricantSaleEntry {
   id: string;
   stationId: string;

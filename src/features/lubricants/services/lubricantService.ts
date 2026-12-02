@@ -1,18 +1,22 @@
 import {
+  LubricantCatalogInput,
   LubricantCategory,
   LubricantFilter,
+  LubricantPackOption,
   LubricantProduct,
   LubricantSaleEntry,
   LubricantSaleInput,
   LubricantSummaryMetrics,
 } from "@/types/lubricants";
 import {
+  DEFAULT_LUBRICANT_CATALOG,
   INITIAL_LUBRICANT_SALES,
-  LUBRICANT_CATALOG,
   LUBRICANT_CATEGORIES,
+  LUBRICANT_SUGGESTIONS,
 } from "@/mocks/lubricants/lubricantMockData";
 
-const STORAGE_KEY = "bunkos_lubricant_sales_v2";
+const STORAGE_KEY = "bunkos_lubricant_sales_v4";
+const CATALOG_STORAGE_KEY = "bunkos_lubricant_catalog_v2";
 export const LUBRICANTS_UPDATED_EVENT = "bunkos:lubricants-updated";
 
 export function formatLubricantBaseQty(qty: number, unit: "ml" | "g"): string {
@@ -46,10 +50,70 @@ export function formatLubricantEntryQty(
   return `${entry.soldQty} ${entry.unitLabel} (${baseFormatted})`;
 }
 
+function buildPackOption(input: LubricantCatalogInput, packId = "pack-custom"): LubricantPackOption {
+  const netQty = Math.max(0.01, Number(input.netQuantity) || 1);
+  const isWeight = input.netUnit === "g" || input.netUnit === "kg";
+  const baseUnit: "ml" | "g" = isWeight ? "g" : "ml";
+  const baseQuantity =
+    input.netUnit === "L" || input.netUnit === "kg"
+      ? netQty * 1000
+      : netQty;
+
+  return {
+    id: packId,
+    label: input.packLabel.trim() || `${netQty}${input.netUnit}`,
+    unitKind: input.unitKind,
+    unitLabel: input.unitLabel.trim() || input.unitKind,
+    netQuantity: netQty,
+    netUnit: input.netUnit,
+    baseQuantity,
+    baseUnit,
+    defaultRate: Math.max(0, Number(input.defaultRate) || 0),
+  };
+}
+
 class LubricantService {
   private memoryFallback: LubricantSaleEntry[] = JSON.parse(
     JSON.stringify(INITIAL_LUBRICANT_SALES)
   );
+
+  private catalogMemoryFallback: LubricantProduct[] = JSON.parse(
+    JSON.stringify(DEFAULT_LUBRICANT_CATALOG)
+  );
+
+  private readCatalogStore(): LubricantProduct[] {
+    if (typeof window === "undefined") {
+      return JSON.parse(JSON.stringify(this.catalogMemoryFallback));
+    }
+    try {
+      const raw = window.localStorage.getItem(CATALOG_STORAGE_KEY);
+      if (!raw) {
+        window.localStorage.setItem(
+          CATALOG_STORAGE_KEY,
+          JSON.stringify(DEFAULT_LUBRICANT_CATALOG)
+        );
+        return JSON.parse(JSON.stringify(DEFAULT_LUBRICANT_CATALOG));
+      }
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed)
+        ? parsed
+        : JSON.parse(JSON.stringify(DEFAULT_LUBRICANT_CATALOG));
+    } catch {
+      return JSON.parse(JSON.stringify(this.catalogMemoryFallback));
+    }
+  }
+
+  private writeCatalogStore(catalog: LubricantProduct[]): void {
+    this.catalogMemoryFallback = JSON.parse(JSON.stringify(catalog));
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(CATALOG_STORAGE_KEY, JSON.stringify(catalog));
+        window.dispatchEvent(new CustomEvent(LUBRICANTS_UPDATED_EVENT));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+  }
 
   private readStore(): LubricantSaleEntry[] {
     if (typeof window === "undefined") {
@@ -84,7 +148,94 @@ class LubricantService {
   }
 
   getCatalog(): LubricantProduct[] {
-    return LUBRICANT_CATALOG;
+    return this.readCatalogStore();
+  }
+
+  getSuggestions(): LubricantProduct[] {
+    return LUBRICANT_SUGGESTIONS;
+  }
+
+  async addCatalogProduct(input: LubricantCatalogInput): Promise<LubricantProduct> {
+    const name = input.name.trim();
+    if (!name) {
+      throw new Error("Lubricant name is required.");
+    }
+
+    const catalog = this.readCatalogStore();
+    const duplicate = catalog.find(
+      (item) => item.name.toLowerCase() === name.toLowerCase()
+    );
+    if (duplicate) {
+      throw new Error(`"${name}" is already in the Bunk Lubricant Catalog.`);
+    }
+
+    const packOptions =
+      input.packOptions && input.packOptions.length > 0
+        ? input.packOptions
+        : [buildPackOption(input, `pack-${Date.now()}`)];
+
+    const newProduct: LubricantProduct = {
+      id: `lub-custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      category: input.category,
+      subCategory: input.subCategory.trim() || input.category,
+      gradeOrVariant: input.gradeOrVariant.trim() || "Standard",
+      vehicleApplication: input.vehicleApplication.trim() || "All Compatible Vehicles",
+      defaultPackId: packOptions[0].id,
+      packOptions,
+    };
+
+    const next = [newProduct, ...catalog];
+    this.writeCatalogStore(next);
+    return newProduct;
+  }
+
+  async updateCatalogProduct(
+    id: string,
+    input: LubricantCatalogInput
+  ): Promise<LubricantProduct> {
+    const name = input.name.trim();
+    if (!name) {
+      throw new Error("Lubricant name is required.");
+    }
+
+    const catalog = this.readCatalogStore();
+    const idx = catalog.findIndex((p) => p.id === id);
+    if (idx === -1) {
+      throw new Error("Lubricant product not found in catalog.");
+    }
+
+    const existing = catalog[idx];
+    const primaryPack = buildPackOption(
+      input,
+      existing.packOptions[0]?.id || existing.defaultPackId || "pack-primary"
+    );
+
+    const updatedPacks =
+      input.packOptions && input.packOptions.length > 0
+        ? input.packOptions
+        : [primaryPack, ...existing.packOptions.slice(1)];
+
+    const updated: LubricantProduct = {
+      ...existing,
+      name,
+      category: input.category,
+      subCategory: input.subCategory.trim() || existing.subCategory,
+      gradeOrVariant: input.gradeOrVariant.trim() || existing.gradeOrVariant,
+      vehicleApplication:
+        input.vehicleApplication.trim() || existing.vehicleApplication,
+      defaultPackId: updatedPacks[0]?.id || existing.defaultPackId,
+      packOptions: updatedPacks,
+    };
+
+    catalog[idx] = updated;
+    this.writeCatalogStore(catalog);
+    return updated;
+  }
+
+  async deleteCatalogProduct(id: string): Promise<void> {
+    const catalog = this.readCatalogStore().filter((p) => p.id !== id);
+    this.writeCatalogStore(catalog);
   }
 
   async getEntries(filter?: LubricantFilter): Promise<LubricantSaleEntry[]> {
@@ -132,12 +283,16 @@ class LubricantService {
     submitToManager: boolean
   ): Promise<LubricantSaleEntry[]> {
     const entries = this.readStore();
+    const activeCatalog = this.readCatalogStore();
+    const findProduct = (pid: string) =>
+      activeCatalog.find((p) => p.id === pid) ||
+      LUBRICANT_SUGGESTIONS.find((p) => p.id === pid);
+
     const now = new Date().toISOString();
     const savedEntries: LubricantSaleEntry[] = [];
 
-    // Validate all inputs before persisting
     for (const input of inputs) {
-      const product = LUBRICANT_CATALOG.find((p) => p.id === input.productId);
+      const product = findProduct(input.productId);
       if (!product) continue;
 
       const openingQty = Number(input.openingQty);
@@ -166,7 +321,7 @@ class LubricantService {
       const soldQty = openingQty - closingQty;
       if (openingQty <= 0 && closingQty <= 0) continue;
 
-      const product = LUBRICANT_CATALOG.find((p) => p.id === input.productId);
+      const product = findProduct(input.productId);
       if (!product) continue;
 
       const pack =
@@ -187,11 +342,9 @@ class LubricantService {
       const existingIdx = entries.findIndex(
         (e) =>
           e.stationId === input.stationId &&
-          e.shiftId === input.shiftId &&
           e.saleDate === input.saleDate &&
           e.productId === input.productId &&
-          e.packOptionId === pack.id &&
-          e.status !== "Verified"
+          e.packOptionId === pack.id
       );
 
       if (existingIdx !== -1) {

@@ -20,7 +20,7 @@ const STATUS_STYLE: Record<
       "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:border-slate-700",
   },
   Submitted: {
-    label: "Sent to Manager",
+    label: "Submitted",
     icon: Clock,
     classes:
       "bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800",

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  LubricantCatalogInput,
   LubricantFilter,
   LubricantProduct,
   LubricantSaleEntry,
@@ -17,6 +18,9 @@ export function useLubricants(initialFilter?: LubricantFilter) {
   const [filter, setFilter] = React.useState<LubricantFilter>(
     initialFilter || {}
   );
+  const [catalog, setCatalog] = React.useState<LubricantProduct[]>(() =>
+    lubricantService.getCatalog()
+  );
   const [entries, setEntries] = React.useState<LubricantSaleEntry[]>([]);
   const [summary, setSummary] = React.useState<LubricantSummaryMetrics | null>(
     null
@@ -25,8 +29,8 @@ export function useLubricants(initialFilter?: LubricantFilter) {
   const [isMutating, setIsMutating] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  const catalog: LubricantProduct[] = React.useMemo(
-    () => lubricantService.getCatalog(),
+  const suggestions: LubricantProduct[] = React.useMemo(
+    () => lubricantService.getSuggestions(),
     []
   );
 
@@ -38,6 +42,7 @@ export function useLubricants(initialFilter?: LubricantFilter) {
         lubricantService.getEntries(filter),
         lubricantService.getSummary(filter),
       ]);
+      setCatalog(lubricantService.getCatalog());
       setEntries(list);
       setSummary(metrics);
     } catch (err: unknown) {
@@ -57,6 +62,7 @@ export function useLubricants(initialFilter?: LubricantFilter) {
     ])
       .then(([list, metrics]) => {
         if (!active) return;
+        setCatalog(lubricantService.getCatalog());
         setEntries(list);
         setSummary(metrics);
         setError(null);
@@ -90,6 +96,65 @@ export function useLubricants(initialFilter?: LubricantFilter) {
       window.removeEventListener("storage", handleSync);
     };
   }, [fetchLubricants]);
+
+  const addCatalogProduct = React.useCallback(
+    async (input: LubricantCatalogInput) => {
+      setIsMutating(true);
+      setError(null);
+      try {
+        const added = await lubricantService.addCatalogProduct(input);
+        await fetchLubricants();
+        return added;
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error ? err.message : "Failed to add lubricant.";
+        setError(msg);
+        throw err;
+      } finally {
+        setIsMutating(false);
+      }
+    },
+    [fetchLubricants]
+  );
+
+  const updateCatalogProduct = React.useCallback(
+    async (id: string, input: LubricantCatalogInput) => {
+      setIsMutating(true);
+      setError(null);
+      try {
+        const updated = await lubricantService.updateCatalogProduct(id, input);
+        await fetchLubricants();
+        return updated;
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error ? err.message : "Failed to update lubricant.";
+        setError(msg);
+        throw err;
+      } finally {
+        setIsMutating(false);
+      }
+    },
+    [fetchLubricants]
+  );
+
+  const deleteCatalogProduct = React.useCallback(
+    async (id: string) => {
+      setIsMutating(true);
+      setError(null);
+      try {
+        await lubricantService.deleteCatalogProduct(id);
+        await fetchLubricants();
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error ? err.message : "Failed to delete lubricant.";
+        setError(msg);
+        throw err;
+      } finally {
+        setIsMutating(false);
+      }
+    },
+    [fetchLubricants]
+  );
 
   const saveOrUpdateBatch = React.useCallback(
     async (inputs: LubricantSaleInput[], submitToManager: boolean) => {
@@ -172,6 +237,7 @@ export function useLubricants(initialFilter?: LubricantFilter) {
 
   return {
     catalog,
+    suggestions,
     entries,
     summary,
     filter,
@@ -180,6 +246,9 @@ export function useLubricants(initialFilter?: LubricantFilter) {
     isMutating,
     error,
     refetch: fetchLubricants,
+    addCatalogProduct,
+    updateCatalogProduct,
+    deleteCatalogProduct,
     saveOrUpdateBatch,
     deleteEntry,
     verifyEntry,

@@ -249,7 +249,7 @@ export function AttendantDashboardView() {
                 </Badge>
               </div>
               <p className="text-xs text-muted-foreground">
-                Log 4T, PCMO, DEO, 2T pouches (ml/packets), Gear/ATF oils, Coolants, Brake fluid, AP3/MP3 Grease, DEF/AdBlue &amp; Distilled Water — auto-routed to Manager Dashboard.
+                Record Opening &amp; Closing stock counts for station lubricants (bottles, packets, jars &amp; cans).
               </p>
               <div className="flex items-center gap-4 text-[11px] font-mono text-muted-foreground pt-0.5 flex-wrap">
                 <span>
