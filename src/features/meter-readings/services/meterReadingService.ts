@@ -35,7 +35,9 @@ function toReading(row: Record<string, unknown>): MeterReading {
   };
 }
 
+let seeded = false;
 async function ensureSeeded() {
+  if (seeded) return;
   const { count } = await supabase.from("meter_readings").select("*", { count: "exact", head: true });
   if ((count ?? 0) === 0) {
     const rows = mockMeterReadings.map((r) => ({
@@ -49,6 +51,7 @@ async function ensureSeeded() {
     }));
     await supabase.from("meter_readings").insert(rows);
   }
+  seeded = true;
 }
 
 class SupabaseMeterReadingService implements IMeterReadingService {
