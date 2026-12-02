@@ -28,6 +28,8 @@ import {
   MessageSquare,
   Package,
   FileText,
+  Scale,
+  Send,
 } from "lucide-react";
 import { UserRole, AppPlane } from "@/types/common";
 import { ROUTES } from "@/lib/constants/routes";
