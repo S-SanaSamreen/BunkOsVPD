@@ -10,5 +10,5 @@ export { ShiftStatusBadge } from "./components/ShiftStatusBadge";
 export { AttendantShiftHistorySelector } from "./components/AttendantShiftHistorySelector";
 export { useShifts } from "./hooks/useShifts";
 export { useAttendantShiftHistory } from "./hooks/useAttendantShiftHistory";
-export { shiftService, MockShiftService } from "./services/shiftService";
+export { shiftService } from "./services/shiftService";
 export type { IShiftService } from "./services/shiftService";

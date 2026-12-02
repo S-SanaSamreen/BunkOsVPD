@@ -5,7 +5,6 @@ import { useShifts } from "../hooks/useShifts";
 import { useAttendantShiftHistory } from "../hooks/useAttendantShiftHistory";
 import { AttendantShiftHistorySelector } from "../components/AttendantShiftHistorySelector";
 import { useMeterReadings } from "@/features/meter-readings/hooks/useMeterReadings";
-import { useFuelDispensing } from "@/features/fuel-dispensing/hooks/useFuelDispensing";
 import { useSales } from "@/features/sales/hooks/useSales";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -31,7 +30,6 @@ import {
   Clock,
   ClipboardCheck,
   Gauge,
-  Droplets,
   IndianRupee,
   ShieldAlert,
   Send,
@@ -71,7 +69,6 @@ export function AttendantShiftSubmissionView() {
   } = useShifts();
 
   const { readings, isLoading: readingsLoading } = useMeterReadings();
-  const { filteredAndSortedRecords: dispensingRecords, isLoading: dispensingLoading } = useFuelDispensing();
   const { allReconciliations, isLoading: salesLoading } = useSales();
 
   const [confirmOpen, setConfirmOpen] = React.useState(false);
@@ -79,7 +76,7 @@ export function AttendantShiftSubmissionView() {
   const [saveSuccess, setSaveSuccess] = React.useState(false);
   const [localError, setLocalError] = React.useState<string | null>(null);
 
-  const isLoading = historyLoading || readingsLoading || dispensingLoading || salesLoading;
+  const isLoading = historyLoading || readingsLoading || salesLoading;
   const currentShift = selectedShift || activeShift;
 
   // Shift readings for checklist
@@ -92,11 +89,6 @@ export function AttendantShiftSubmissionView() {
     if (!currentShift) return [];
     return readings.filter((r) => r.shiftId === currentShift.id && r.readingType === "CLOSING");
   }, [readings, currentShift]);
-
-  const shiftDispensingRecords = React.useMemo(() => {
-    if (!currentShift) return [];
-    return dispensingRecords.filter((r) => r.shiftId === currentShift.id);
-  }, [dispensingRecords, currentShift]);
 
   const shiftReconciliation = React.useMemo(() => {
     if (!currentShift) return null;
@@ -142,40 +134,7 @@ export function AttendantShiftSubmissionView() {
       });
     }
 
-    // 2. Fuel Dispensing
-    const dispSubmitted = shiftDispensingRecords.filter(
-      (r) => r.status === "Submitted" || r.status === "Under Review" || r.status === "Reviewed"
-    ).length;
-    const dispTotal = shiftDispensingRecords.length;
-    const dispDraft = shiftDispensingRecords.filter((r) => r.status === "Draft").length;
-
-    if (dispTotal === 0) {
-      items.push({
-        label: "Fuel Dispensing",
-        detail: "No records recorded",
-        status: "pending",
-        href: ROUTES.ATTENDANT.FUEL_DISPENSING,
-        icon: Droplets,
-      });
-    } else if (dispDraft > 0) {
-      items.push({
-        label: "Fuel Dispensing",
-        detail: `${dispSubmitted} / ${dispTotal} submitted (${dispDraft} draft)`,
-        status: "warning",
-        href: ROUTES.ATTENDANT.FUEL_DISPENSING,
-        icon: Droplets,
-      });
-    } else {
-      items.push({
-        label: "Fuel Dispensing",
-        detail: `${dispTotal} records submitted`,
-        status: "complete",
-        href: ROUTES.ATTENDANT.FUEL_DISPENSING,
-        icon: Droplets,
-      });
-    }
-
-    // 3. Sales & Payment
+    // 2. Sales & Payment
     if (!shiftReconciliation) {
       items.push({
         label: "Sales & Payment",
@@ -244,7 +203,7 @@ export function AttendantShiftSubmissionView() {
     }
 
     return items;
-  }, [currentShift, shiftOpeningReadings, shiftClosingReadings, shiftDispensingRecords, shiftReconciliation]);
+  }, [currentShift, shiftOpeningReadings, shiftClosingReadings, shiftReconciliation]);
 
   const allComplete = checklist.every((c) => c.status === "complete");
   const hasWarnings = checklist.some((c) => c.status === "warning" || c.status === "pending");

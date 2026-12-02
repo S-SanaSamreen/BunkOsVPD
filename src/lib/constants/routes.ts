@@ -65,6 +65,7 @@ export const ROUTES = {
     STAFF: "/manager/attendants",
     SETTINGS: "/manager/settings",
     FEEDBACK: "/manager/feedback",
+    SHIFT_RECONCILIATION: "/manager/shift-reconciliation",
   },
 
   // Web Plane: Pump Attendant / Operator (Record + Submit)
