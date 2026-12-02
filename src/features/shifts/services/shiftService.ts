@@ -64,7 +64,9 @@ function toRow(shift: Partial<Shift>) {
   };
 }
 
+let seeded = false;
 async function ensureSeeded() {
+  if (seeded) return;
   const { count } = await supabase.from("shifts").select("*", { count: "exact", head: true });
   if ((count ?? 0) === 0) {
     const rows = mockShifts.map((s) => ({
@@ -89,6 +91,7 @@ async function ensureSeeded() {
     }));
     await supabase.from("shifts").insert(rows);
   }
+  seeded = true;
 }
 
 class SupabaseShiftService implements IShiftService {

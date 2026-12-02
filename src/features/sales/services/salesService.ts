@@ -37,7 +37,9 @@ function toReconciliation(row: Record<string, unknown>): PaymentReconciliation {
   };
 }
 
+let seeded = false;
 async function ensureSeeded() {
+  if (seeded) return;
   const { count } = await supabase.from("payment_reconciliations").select("*", { count: "exact", head: true });
   if ((count ?? 0) === 0) {
     const rows = mockPaymentReconciliations.map((r) => ({
@@ -51,6 +53,7 @@ async function ensureSeeded() {
     }));
     await supabase.from("payment_reconciliations").insert(rows);
   }
+  seeded = true;
 }
 
 class SupabaseSalesService implements ISalesService {
