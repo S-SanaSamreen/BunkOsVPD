@@ -1,0 +1,166 @@
+from fastapi import APIRouter, HTTPException, Query
+from typing import Optional
+from datetime import datetime
+from database import supabase
+
+router = APIRouter(prefix="/shifts", tags=["shifts"])
+
+
+@router.get("")
+def get_shifts(
+    stationId: Optional[str] = None,
+    status: Optional[str] = None,
+    date: Optional[str] = None,
+    managerId: Optional[str] = None,
+    attendantId: Optional[str] = None,
+    search: Optional[str] = None,
+):
+    query = supabase.table("shifts").select("*")
+    if stationId and stationId != "ALL":
+        query = query.eq("station_id", stationId)
+    if status and status != "ALL":
+        query = query.eq("status", status)
+    if date:
+        query = query.eq("shift_date", date)
+    if managerId:
+        query = query.eq("manager_id", managerId)
+    result = query.order("shift_date", desc=True).execute()
+    shifts = result.data or []
+    if attendantId:
+        shifts = [s for s in shifts if attendantId in (s.get("attendant_ids") or [])]
+    if search:
+        q = search.lower()
+        shifts = [s for s in shifts if q in s["name"].lower() or q in s["shift_code"].lower()]
+    return shifts
+
+
+@router.get("/summary")
+def get_shift_summary(stationId: Optional[str] = None):
+    query = supabase.table("shifts").select("status")
+    if stationId and stationId != "ALL":
+        query = query.eq("station_id", stationId)
+    result = query.execute()
+    data = result.data or []
+    return {
+        "totalShifts": len(data),
+        "openShifts": sum(1 for s in data if s["status"] == "Open"),
+        "pendingVerification": sum(1 for s in data if s["status"] in ["Submitted", "Under Verification"]),
+        "closedShifts": sum(1 for s in data if s["status"] == "Closed"),
+        "scheduledShifts": sum(1 for s in data if s["status"] == "Scheduled"),
+    }
+
+
+@router.get("/{shift_id}")
+def get_shift(shift_id: str):
+    result = supabase.table("shifts").select("*").eq("id", shift_id).single().execute()
+    if not result.data:
+        raise HTTPException(status_code=404, detail="Shift not found")
+    return result.data
+
+
+@router.post("")
+def create_shift(body: dict):
+    now = datetime.utcnow().isoformat()
+    date_compact = body["shiftDate"].replace("-", "")
+    import random
+    code = f"SH-{date_compact}-{random.randint(100, 999)}"
+    row = {
+        "id": f"sh-{int(datetime.utcnow().timestamp() * 1000)}",
+        "station_id": body["stationId"],
+        "shift_code": code,
+        "name": body["name"].strip(),
+        "shift_date": body["shiftDate"],
+        "start_time": body["startTime"],
+        "end_time": body["endTime"],
+        "status": "Scheduled",
+        "manager_id": body["managerId"],
+        "attendant_ids": list(set(body.get("attendantIds", []))),
+        "notes": body.get("notes"),
+        "created_at": now,
+        "updated_at": now,
+    }
+    result = supabase.table("shifts").insert(row).execute()
+    return result.data[0]
+
+
+@router.put("/{shift_id}")
+def update_shift(shift_id: str, body: dict):
+    now = datetime.utcnow().isoformat()
+    row = {
+        "station_id": body["stationId"],
+        "name": body["name"].strip(),
+        "shift_date": body["shiftDate"],
+        "start_time": body["startTime"],
+        "end_time": body["endTime"],
+        "manager_id": body["managerId"],
+        "attendant_ids": list(set(body.get("attendantIds", []))),
+        "notes": body.get("notes"),
+        "updated_at": now,
+    }
+    result = supabase.table("shifts").update(row).eq("id", shift_id).execute()
+    if not result.data:
+        raise HTTPException(status_code=404, detail="Shift not found")
+    return result.data[0]
+
+
+@router.patch("/{shift_id}/start")
+def start_shift(shift_id: str):
+    now = datetime.utcnow().isoformat()
+    result = supabase.table("shifts").update({"status": "Open", "started_at": now, "updated_at": now}).eq("id", shift_id).execute()
+    if not result.data:
+        raise HTTPException(status_code=404, detail="Shift not found")
+    return result.data[0]
+
+
+@router.patch("/{shift_id}/submit")
+def submit_shift(shift_id: str, body: dict = {}):
+    now = datetime.utcnow().isoformat()
+    existing = supabase.table("shifts").select("notes").eq("id", shift_id).single().execute().data
+    notes = body.get("notes")
+    updated_notes = f"{existing['notes']} | Note: {notes}" if notes and existing.get("notes") else notes or existing.get("notes")
+    result = supabase.table("shifts").update({"status": "Submitted", "submitted_at": now, "updated_at": now, "notes": updated_notes}).eq("id", shift_id).execute()
+    return result.data[0]
+
+
+@router.patch("/{shift_id}/begin-verification")
+def begin_verification(shift_id: str):
+    now = datetime.utcnow().isoformat()
+    result = supabase.table("shifts").update({"status": "Under Verification", "updated_at": now}).eq("id", shift_id).execute()
+    return result.data[0]
+
+
+@router.patch("/{shift_id}/verify")
+def verify_shift(shift_id: str, body: dict = {}):
+    now = datetime.utcnow().isoformat()
+    existing = supabase.table("shifts").select("notes").eq("id", shift_id).single().execute().data
+    notes = body.get("notes")
+    updated_notes = f"{existing['notes']} | Verification: {notes}" if notes and existing.get("notes") else notes or existing.get("notes")
+    result = supabase.table("shifts").update({"status": "Verified", "verified_at": now, "updated_at": now, "notes": updated_notes}).eq("id", shift_id).execute()
+    return result.data[0]
+
+
+@router.patch("/{shift_id}/return")
+def return_shift(shift_id: str, body: dict):
+    now = datetime.utcnow().isoformat()
+    existing = supabase.table("shifts").select("notes").eq("id", shift_id).single().execute().data
+    notes = body.get("notes", "")
+    updated_notes = f"{existing['notes']} | Revision requested: {notes}" if existing.get("notes") else f"Revision requested: {notes}"
+    result = supabase.table("shifts").update({"status": "Open", "updated_at": now, "notes": updated_notes}).eq("id", shift_id).execute()
+    return result.data[0]
+
+
+@router.patch("/{shift_id}/close")
+def close_shift(shift_id: str):
+    now = datetime.utcnow().isoformat()
+    result = supabase.table("shifts").update({"status": "Closed", "closed_at": now, "updated_at": now}).eq("id", shift_id).execute()
+    return result.data[0]
+
+
+@router.patch("/{shift_id}/cancel")
+def cancel_shift(shift_id: str, body: dict = {}):
+    now = datetime.utcnow().isoformat()
+    existing = supabase.table("shifts").select("notes").eq("id", shift_id).single().execute().data
+    reason = body.get("reason")
+    updated_notes = f"{existing['notes']} | Cancelled: {reason}" if reason and existing.get("notes") else reason or existing.get("notes")
+    result = supabase.table("shifts").update({"status": "Cancelled", "cancelled_at": now, "updated_at": now, "notes": updated_notes}).eq("id", shift_id).execute()
+    return result.data[0]

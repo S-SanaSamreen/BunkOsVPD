@@ -1,6 +1,6 @@
 import { PaymentReconciliation, PaymentBreakdownItem, SalesFormData, SalesFilter, SalesSummaryMetrics, SaleRecord } from "@/types/sales";
-import { supabase } from "@/lib/supabase";
-import { mockPaymentReconciliations } from "@/mocks/sales/salesMockData";
+
+const API = process.env.NEXT_PUBLIC_API_URL;
 
 export interface ISalesService {
   getSales(filter?: SalesFilter): Promise<SaleRecord[]>;
@@ -19,134 +19,78 @@ export interface ISalesService {
 function toReconciliation(row: Record<string, unknown>): PaymentReconciliation {
   return {
     id: row.id as string,
-    stationId: row.station_id as string,
-    shiftId: row.shift_id as string,
-    expectedAmount: Number(row.expected_amount),
-    recordedAmount: Number(row.recorded_amount),
+    stationId: (row.station_id ?? row.stationId) as string,
+    shiftId: (row.shift_id ?? row.shiftId) as string,
+    expectedAmount: Number(row.expected_amount ?? row.expectedAmount),
+    recordedAmount: Number(row.recorded_amount ?? row.recordedAmount),
     variance: Number(row.variance),
-    paymentBreakdown: (row.payment_breakdown as PaymentBreakdownItem[]) || [],
-    salesRecordIds: (row.sales_record_ids as string[]) || [],
+    paymentBreakdown: ((row.payment_breakdown ?? row.paymentBreakdown) as PaymentBreakdownItem[]) || [],
+    salesRecordIds: ((row.sales_record_ids ?? row.salesRecordIds) as string[]) || [],
     status: row.status as PaymentReconciliation["status"],
-    recordedBy: row.recorded_by as string,
-    reconciledBy: row.reconciled_by as string | undefined,
-    reconciledAt: row.reconciled_at as string | undefined,
-    returnReason: row.return_reason as string | undefined,
+    recordedBy: (row.recorded_by ?? row.recordedBy) as string,
+    reconciledBy: (row.reconciled_by ?? row.reconciledBy) as string | undefined,
+    reconciledAt: (row.reconciled_at ?? row.reconciledAt) as string | undefined,
+    returnReason: (row.return_reason ?? row.returnReason) as string | undefined,
     notes: row.notes as string | undefined,
-    createdAt: row.created_at as string,
-    updatedAt: row.updated_at as string,
+    createdAt: (row.created_at ?? row.createdAt) as string,
+    updatedAt: (row.updated_at ?? row.updatedAt) as string,
   };
 }
 
-let seeded = false;
-async function ensureSeeded() {
-  if (seeded) return;
-  const { count } = await supabase.from("payment_reconciliations").select("*", { count: "exact", head: true });
-  if ((count ?? 0) === 0) {
-    const rows = mockPaymentReconciliations.map((r) => ({
-      id: r.id, station_id: r.stationId, shift_id: r.shiftId,
-      expected_amount: r.expectedAmount, recorded_amount: r.recordedAmount,
-      variance: r.variance, payment_breakdown: r.paymentBreakdown,
-      sales_record_ids: r.salesRecordIds, status: r.status,
-      recorded_by: r.recordedBy, reconciled_by: r.reconciledBy ?? null,
-      reconciled_at: r.reconciledAt ?? null, return_reason: r.returnReason ?? null,
-      notes: r.notes ?? null, created_at: r.createdAt, updated_at: r.updatedAt,
-    }));
-    await supabase.from("payment_reconciliations").insert(rows);
-  }
-  seeded = true;
+async function api(path: string, options?: RequestInit) {
+  const res = await fetch(`${API}${path}`, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  if (!res.ok) throw new Error(`API error: ${res.status}`);
+  return res.json();
 }
 
-class SupabaseSalesService implements ISalesService {
+class FastAPISalesService implements ISalesService {
   async getSales(): Promise<SaleRecord[]> { return []; }
   async getSaleById(): Promise<SaleRecord | null> { return null; }
   async getShiftSales(): Promise<SaleRecord[]> { return []; }
 
   async getReconciliations(filter?: SalesFilter): Promise<PaymentReconciliation[]> {
-    await ensureSeeded();
-    let query = supabase.from("payment_reconciliations").select("*");
-    if (filter?.stationId && filter.stationId !== "ALL") query = query.eq("station_id", filter.stationId);
-    if (filter?.shiftId && filter.shiftId !== "ALL") query = query.eq("shift_id", filter.shiftId);
-    if (filter?.status && filter.status !== "ALL") query = query.eq("status", filter.status);
-    const { data, error } = await query.order("updated_at", { ascending: false });
-    if (error) throw new Error(error.message);
-    return (data || []).map(toReconciliation);
+    const params = new URLSearchParams();
+    if (filter?.stationId && filter.stationId !== "ALL") params.set("stationId", filter.stationId);
+    if (filter?.shiftId && filter.shiftId !== "ALL") params.set("shiftId", filter.shiftId);
+    if (filter?.status && filter.status !== "ALL") params.set("status", filter.status);
+    const data = await api(`/reconciliations?${params}`);
+    return data.map(toReconciliation);
   }
 
   async getReconciliationByShift(shiftId: string): Promise<PaymentReconciliation | null> {
-    const { data } = await supabase.from("payment_reconciliations").select("*").eq("shift_id", shiftId).single();
+    const data = await api(`/reconciliations/shift/${shiftId}`);
     return data ? toReconciliation(data) : null;
   }
 
   async saveSalesAndPayment(data: SalesFormData, recordedBy: string): Promise<PaymentReconciliation> {
-    const now = new Date().toISOString();
-    const recordedTotal = data.cashAmount + data.upiAmount + data.cardAmount + (data.otherAmount || 0);
-    const breakdown: PaymentBreakdownItem[] = [
-      { method: "CASH", amount: data.cashAmount },
-      { method: "UPI", amount: data.upiAmount },
-      { method: "CARD", amount: data.cardAmount },
-      ...(data.otherAmount ? [{ method: "OTHER" as const, amount: data.otherAmount }] : []),
-    ];
-
-    const existing = await this.getReconciliationByShift(data.shiftId);
-
-    if (existing) {
-      const updated = { expected_amount: recordedTotal, recorded_amount: recordedTotal, variance: 0, payment_breakdown: breakdown, status: data.status, recorded_by: recordedBy, notes: data.notes ?? existing.notes ?? null, return_reason: data.status === "Submitted" ? null : existing.returnReason ?? null, updated_at: now };
-      const { data: row, error } = await supabase.from("payment_reconciliations").update(updated).eq("shift_id", data.shiftId).select().single();
-      if (error) throw new Error(error.message);
-      return toReconciliation(row);
-    } else {
-      const newRow = { id: `pr-${Date.now()}`, station_id: data.stationId, shift_id: data.shiftId, expected_amount: recordedTotal, recorded_amount: recordedTotal, variance: 0, payment_breakdown: breakdown, sales_record_ids: [], status: data.status, recorded_by: recordedBy, notes: data.notes ?? null, created_at: now, updated_at: now };
-      const { data: row, error } = await supabase.from("payment_reconciliations").insert(newRow).select().single();
-      if (error) throw new Error(error.message);
-      return toReconciliation(row);
-    }
+    const row = await api("/reconciliations/save", { method: "POST", body: JSON.stringify({ ...data, recordedBy }) });
+    return toReconciliation(row);
   }
 
   async submitShiftReconciliation(shiftId: string): Promise<PaymentReconciliation> {
-    const now = new Date().toISOString();
-    const { data, error } = await supabase.from("payment_reconciliations").update({ status: "Submitted", return_reason: null, updated_at: now }).eq("shift_id", shiftId).select().single();
-    if (error) throw new Error(error.message);
-    return toReconciliation(data);
+    return toReconciliation(await api(`/reconciliations/shift/${shiftId}/submit`, { method: "PATCH" }));
   }
 
   async beginReconciliation(shiftId: string): Promise<PaymentReconciliation> {
-    const now = new Date().toISOString();
-    const { data, error } = await supabase.from("payment_reconciliations").update({ status: "Under Reconciliation", updated_at: now }).eq("shift_id", shiftId).select().single();
-    if (error) throw new Error(error.message);
-    return toReconciliation(data);
+    return toReconciliation(await api(`/reconciliations/shift/${shiftId}/begin`, { method: "PATCH" }));
   }
 
   async reconcileShift(shiftId: string, reconciledBy: string, notes?: string): Promise<PaymentReconciliation> {
-    const now = new Date().toISOString();
-    const existing = await this.getReconciliationByShift(shiftId);
-    const updatedNotes = notes ? (existing?.notes ? `${existing.notes} | ${notes}` : notes) : existing?.notes;
-    const { data, error } = await supabase.from("payment_reconciliations").update({ status: "Reconciled", reconciled_by: reconciledBy, reconciled_at: now, updated_at: now, notes: updatedNotes ?? null }).eq("shift_id", shiftId).select().single();
-    if (error) throw new Error(error.message);
-    return toReconciliation(data);
+    return toReconciliation(await api(`/reconciliations/shift/${shiftId}/reconcile`, { method: "PATCH", body: JSON.stringify({ reconciledBy, notes }) }));
   }
 
   async returnReconciliation(shiftId: string, reason: string): Promise<PaymentReconciliation> {
-    const now = new Date().toISOString();
-    const { data, error } = await supabase.from("payment_reconciliations").update({ status: "Returned", return_reason: reason, updated_at: now }).eq("shift_id", shiftId).select().single();
-    if (error) throw new Error(error.message);
-    return toReconciliation(data);
+    return toReconciliation(await api(`/reconciliations/shift/${shiftId}/return`, { method: "PATCH", body: JSON.stringify({ reason }) }));
   }
 
   async getSummary(filter?: SalesFilter): Promise<SalesSummaryMetrics> {
-    let query = supabase.from("payment_reconciliations").select("status, expected_amount, recorded_amount, variance");
-    if (filter?.stationId && filter.stationId !== "ALL") query = query.eq("station_id", filter.stationId);
-    const { data } = await query;
-    const list = data || [];
-    return {
-      totalSalesAmount: list.reduce((s, r) => s + Number(r.expected_amount), 0),
-      totalCollectedAmount: list.reduce((s, r) => s + Number(r.recorded_amount), 0),
-      totalVariance: list.reduce((s, r) => s + Number(r.variance), 0),
-      pendingReconciliation: list.filter((r) => r.status === "Submitted" || r.status === "Under Reconciliation").length,
-      reconciled: list.filter((r) => r.status === "Reconciled").length,
-      returned: list.filter((r) => r.status === "Returned").length,
-      varianceCases: list.filter((r) => Math.abs(Number(r.variance)) > 0.01).length,
-    };
+    const params = new URLSearchParams();
+    if (filter?.stationId && filter.stationId !== "ALL") params.set("stationId", filter.stationId);
+    return api(`/reconciliations/summary?${params}`);
   }
 }
 
-export const salesService: ISalesService = new SupabaseSalesService();
+export const salesService: ISalesService = new FastAPISalesService();
