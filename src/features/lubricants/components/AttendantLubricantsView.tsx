@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   Droplets,
   Search,
@@ -19,7 +18,6 @@ import {
   IndianRupee,
   Loader2,
   RotateCcw,
-  ArrowRightLeft,
   Trash2,
 } from "lucide-react";
 import {
@@ -69,8 +67,7 @@ interface DraftLine {
 }
 
 export function AttendantLubricantsView() {
-  const router = useRouter();
-  const { user: authUser, logout } = useAuth();
+  const { user: authUser } = useAuth();
   const { currentStation } = useShell();
   const { activeShift, selectedShift } = useAttendantShiftHistory();
 
@@ -94,6 +91,7 @@ export function AttendantLubricantsView() {
     {}
   );
   const [draftLines, setDraftLines] = React.useState<Record<string, DraftLine>>({});
+  const [submittedToManager, setSubmittedToManager] = React.useState(false);
 
   const [actionMessage, setActionMessage] = React.useState<{
     type: "success" | "submitted" | "error";
@@ -189,6 +187,7 @@ export function AttendantLubricantsView() {
     const pack =
       product.packOptions.find((p) => p.id === packOptionId) || product.packOptions[0];
 
+    setSubmittedToManager(false);
     setDraftLines((prev) => {
       const current = prev[key] ||
         persistedLineInfo.lines[key] || {
@@ -230,6 +229,7 @@ export function AttendantLubricantsView() {
     const newKey = `${product.id}::${newPackId}`;
     const newPack = product.packOptions.find((p) => p.id === newPackId) || product.packOptions[0];
 
+    setSubmittedToManager(false);
     setActivePackByProduct((prev) => ({ ...prev, [product.id]: newPackId }));
     setDraftLines((prev) => {
       const existingOld = prev[oldKey];
@@ -322,10 +322,7 @@ export function AttendantLubricantsView() {
       if (!product || !pack) continue;
 
       activeLines += 1;
-      const persisted = persistedByKey[line.key];
-      if (!persisted || persisted.status !== "Verified") {
-        editableLines += 1;
-      }
+      editableLines += 1;
 
       if (openVal < 0 || closeVal < 0 || (hasClose && closeVal > openVal)) {
         invalidCount += 1;
@@ -368,7 +365,7 @@ export function AttendantLubricantsView() {
       totalGreaseGrams,
       totalPackets,
     };
-  }, [effectiveLines, catalog, persistedByKey]);
+  }, [effectiveLines, catalog]);
 
   const handleSave = async (submitToManager: boolean) => {
     setActionMessage(null);
@@ -376,9 +373,6 @@ export function AttendantLubricantsView() {
     const errors: string[] = [];
 
     for (const line of Object.values(effectiveLines)) {
-      const persisted = persistedByKey[line.key];
-      if (persisted?.status === "Verified") continue;
-
       const hasOpen = line.openingQty !== "" && !Number.isNaN(parseFloat(line.openingQty));
       const hasClose = line.closingQty !== "" && !Number.isNaN(parseFloat(line.closingQty));
       if (!hasOpen && !hasClose) continue;
@@ -449,13 +443,14 @@ export function AttendantLubricantsView() {
 
     try {
       const saved = await saveOrUpdateBatch(inputs, submitToManager);
+      setSubmittedToManager(submitToManager);
       setActionMessage({
         type: submitToManager ? "submitted" : "success",
-        title: submitToManager ? "Sent to Manager Dashboard" : "Draft Saved",
+        title: submitToManager ? "Submitted to Manager" : "Draft Saved",
         description: submitToManager
           ? `${saved.length} lubricant reading(s) (${formatCurrency(
               liveTotals.totalRevenue
-            )} total sales) submitted and routed directly to the Station Manager Dashboard.`
+            )} total sales) submitted to Manager.`
           : `${saved.length} lubricant reading(s) saved as draft.`,
       });
     } catch (err: unknown) {
@@ -465,11 +460,6 @@ export function AttendantLubricantsView() {
         description: err instanceof Error ? err.message : "Could not save lubricant records.",
       });
     }
-  };
-
-  const handleSwitchToManager = async () => {
-    await logout();
-    router.push(`${ROUTES.LOGIN}?role=STATION_MANAGER`);
   };
 
   const groupedCatalog = React.useMemo(() => {
@@ -503,7 +493,7 @@ export function AttendantLubricantsView() {
               </Badge>
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Enter Opening Stock and Closing Stock (Closing must be less than or equal to Opening). Sold quantity (Opening − Closing) is routed directly to the Manager Dashboard.
+              Enter Opening Stock and Closing Stock (Closing must be less than or equal to Opening) to calculate shift sales.
             </p>
           </div>
         </div>
@@ -521,6 +511,7 @@ export function AttendantLubricantsView() {
               setDraftLines({});
               setActivePackByProduct({});
               setExtraPackKeys({});
+              setSubmittedToManager(false);
               setActionMessage(null);
             }}
             className="h-8 w-36 text-xs font-mono"
@@ -545,19 +536,8 @@ export function AttendantLubricantsView() {
             <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           )}
           <AlertTitle>{actionMessage?.title || "Error"}</AlertTitle>
-          <AlertDescription className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-1">
-            <span>{actionMessage?.description || error}</span>
-            {actionMessage?.type === "submitted" && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleSwitchToManager}
-                className="h-7 text-xs shrink-0 gap-1.5 bg-background"
-              >
-                <ArrowRightLeft className="h-3.5 w-3.5" />
-                <span>Switch to Manager Dashboard</span>
-              </Button>
-            )}
+          <AlertDescription className="mt-1">
+            {actionMessage?.description || error}
           </AlertDescription>
         </Alert>
       )}
@@ -782,7 +762,6 @@ export function AttendantLubricantsView() {
                               product.packOptions.find((pk) => pk.id === packId) ||
                               product.packOptions[0];
                             const persisted = persistedByKey[key];
-                            const isVerified = persisted?.status === "Verified";
                             const line = effectiveLines[key] || {
                               key,
                               productId: product.id,
@@ -832,7 +811,7 @@ export function AttendantLubricantsView() {
                                         onValueChange={(val) =>
                                           handlePackChange(product, pack.id, val)
                                         }
-                                        disabled={isVerified || isMutating}
+                                        disabled={isMutating}
                                       >
                                         <SelectTrigger className="h-8 text-xs bg-background">
                                           <SelectValue />
@@ -900,7 +879,7 @@ export function AttendantLubricantsView() {
                                         variant="outline"
                                         size="icon"
                                         className="h-8 w-7 shrink-0"
-                                        disabled={isVerified || isMutating}
+                                        disabled={isMutating}
                                         onClick={() =>
                                           adjustQty(product, pack.id, "openingQty", -1)
                                         }
@@ -921,7 +900,7 @@ export function AttendantLubricantsView() {
                                             e.target.value
                                           )
                                         }
-                                        disabled={isVerified || isMutating}
+                                        disabled={isMutating}
                                         className="h-8 text-center font-mono text-xs px-1"
                                       />
                                       <Button
@@ -929,7 +908,7 @@ export function AttendantLubricantsView() {
                                         variant="outline"
                                         size="icon"
                                         className="h-8 w-7 shrink-0"
-                                        disabled={isVerified || isMutating}
+                                        disabled={isMutating}
                                         onClick={() =>
                                           adjustQty(product, pack.id, "openingQty", 1)
                                         }
@@ -949,7 +928,7 @@ export function AttendantLubricantsView() {
                                         variant="outline"
                                         size="icon"
                                         className="h-8 w-7 shrink-0"
-                                        disabled={isVerified || isMutating}
+                                        disabled={isMutating}
                                         onClick={() =>
                                           adjustQty(product, pack.id, "closingQty", -1)
                                         }
@@ -971,7 +950,7 @@ export function AttendantLubricantsView() {
                                             e.target.value
                                           )
                                         }
-                                        disabled={isVerified || isMutating}
+                                        disabled={isMutating}
                                         className={cn(
                                           "h-8 text-center font-mono text-xs px-1",
                                           hasError && "border-destructive text-destructive"
@@ -983,7 +962,6 @@ export function AttendantLubricantsView() {
                                         size="icon"
                                         className="h-8 w-7 shrink-0"
                                         disabled={
-                                          isVerified ||
                                           isMutating ||
                                           (hasOpen && closeVal >= openVal)
                                         }
@@ -1032,7 +1010,7 @@ export function AttendantLubricantsView() {
                                           e.target.value
                                         )
                                       }
-                                      disabled={isVerified || isMutating}
+                                      disabled={isMutating}
                                       className="h-7 w-20 font-mono text-[11px] px-1.5 bg-background"
                                     />
                                   </div>
@@ -1090,7 +1068,7 @@ export function AttendantLubricantsView() {
               Recorded Lubricant Readings ({saleDate})
             </CardTitle>
             <CardDescription className="text-xs">
-              Entries submitted here appear directly on the Station Manager Dashboard for verification.
+              Shift lubricant stock counts and calculated sales for the selected date.
             </CardDescription>
           </CardHeader>
           <CardContent className="p-4 pt-1">
@@ -1177,16 +1155,29 @@ export function AttendantLubricantsView() {
 
             <Button
               type="button"
-              className="flex-1 sm:flex-initial text-xs gap-1.5"
+              className={cn(
+                "flex-1 sm:flex-initial text-xs gap-1.5",
+                submittedToManager &&
+                  "bg-emerald-600 hover:bg-emerald-600 text-white disabled:opacity-90"
+              )}
               onClick={() => handleSave(true)}
-              disabled={isMutating || liveTotals.editableLines === 0 || liveTotals.invalidCount > 0}
+              disabled={
+                isMutating ||
+                liveTotals.editableLines === 0 ||
+                liveTotals.invalidCount > 0 ||
+                submittedToManager
+              }
             >
               {isMutating ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : submittedToManager ? (
+                <CheckCircle2 className="h-3.5 w-3.5" />
               ) : (
                 <Send className="h-3.5 w-3.5" />
               )}
-              <span>Submit to Manager Dashboard</span>
+              <span>
+                {submittedToManager ? "Submitted to Manager" : "Submit Readings"}
+              </span>
             </Button>
           </div>
         </div>

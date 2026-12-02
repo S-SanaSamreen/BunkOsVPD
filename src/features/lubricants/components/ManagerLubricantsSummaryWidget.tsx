@@ -10,6 +10,9 @@ import {
   Package,
   Clock,
   CheckCheck,
+  Plus,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -22,9 +25,19 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { LubricantCatalogInput, LubricantProduct } from "@/types/lubricants";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useLubricants } from "../hooks/useLubricants";
 import { formatLubricantBaseQty, formatLubricantEntryQty } from "../services/lubricantService";
 import { LubricantStatusBadge } from "./LubricantStatusBadge";
+import { LubricantCatalogFormDialog } from "./LubricantCatalogFormDialog";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { ROUTES } from "@/lib/constants/routes";
 import { formatCurrency } from "@/lib/utils";
@@ -40,11 +53,16 @@ export function ManagerLubricantsSummaryWidget({
   const managerName = user?.fullName || "Station Manager";
 
   const {
+    catalog,
+    suggestions,
     entries,
     summary,
     isLoading,
     isMutating,
     setFilter,
+    addCatalogProduct,
+    updateCatalogProduct,
+    deleteCatalogProduct,
     verifyEntry,
     verifyAllSubmitted,
   } = useLubricants({ stationId: stationId || "stn-01" });
@@ -54,6 +72,27 @@ export function ManagerLubricantsSummaryWidget({
       setFilter((prev) => ({ ...prev, stationId }));
     }
   }, [stationId, setFilter]);
+
+  const [catalogDialogOpen, setCatalogDialogOpen] = React.useState(false);
+  const [editingProduct, setEditingProduct] = React.useState<LubricantProduct | null>(null);
+  const [deleteTarget, setDeleteTarget] = React.useState<LubricantProduct | null>(null);
+
+  const handleConfirmDeleteProduct = async () => {
+    if (!deleteTarget) return;
+    await deleteCatalogProduct(deleteTarget.id);
+    setDeleteTarget(null);
+  };
+
+  const handleSaveCatalogProduct = async (
+    input: LubricantCatalogInput,
+    editingId?: string
+  ) => {
+    if (editingId) {
+      await updateCatalogProduct(editingId, input);
+    } else {
+      await addCatalogProduct(input);
+    }
+  };
 
   const recentEntries = React.useMemo(() => entries.slice(0, 6), [entries]);
   const pendingCount = summary?.pendingVerificationCount ?? 0;
@@ -69,7 +108,7 @@ export function ManagerLubricantsSummaryWidget({
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <CardTitle className="text-sm font-semibold text-foreground">
-                  Lubricants &amp; Additives Sales (Attendant Handover)
+                  Lubricants &amp; Additives
                 </CardTitle>
                 {pendingCount > 0 ? (
                   <Badge variant="warning" size="sm" className="text-[10px]">
@@ -84,12 +123,24 @@ export function ManagerLubricantsSummaryWidget({
                 )}
               </div>
               <CardDescription className="text-xs text-muted-foreground">
-                Opening &amp; closing lubricant stock readings submitted by pump attendants (ml, packets, bottles, cans, jars &amp; buckets).
+                Station lubricant stock readings &amp; Bunk Lubricant Catalog ({catalog.length} items).
               </CardDescription>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 text-xs gap-1.5"
+              onClick={() => {
+                setEditingProduct(null);
+                setCatalogDialogOpen(true);
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add Lubricant</span>
+            </Button>
             {pendingCount > 0 && (
               <Button
                 variant="outline"
@@ -157,12 +208,74 @@ export function ManagerLubricantsSummaryWidget({
           </div>
         </div>
 
-        {/* Recent Attendant Lubricant Submissions */}
+        {/* Bunk Lubricant Catalog Quick List with Edit */}
+        <div className="rounded-lg border border-border bg-muted/15 p-3 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              Bunk Lubricant Catalog ({catalog.length})
+            </span>
+            <Link
+              href={ROUTES.MANAGER.LUBRICANTS}
+              className="text-[11px] text-primary hover:underline font-medium"
+            >
+              Manage Catalog →
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {catalog.map((item) => {
+              const defPack =
+                item.packOptions.find((p) => p.id === item.defaultPackId) ||
+                item.packOptions[0];
+              return (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-foreground truncate">
+                      {item.name}
+                    </p>
+                    <p className="text-[10px] text-muted-foreground truncate">
+                      {item.category} • {defPack?.label} • ₹{defPack?.defaultRate}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                      title={`Edit ${item.name}`}
+                      onClick={() => {
+                        setEditingProduct(item);
+                        setCatalogDialogOpen(true);
+                      }}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                      title={`Delete ${item.name}`}
+                      onClick={() => setDeleteTarget(item)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Recent Lubricant Readings */}
         {isLoading && entries.length === 0 ? (
           <div className="h-28 bg-muted/30 animate-pulse rounded-lg" />
         ) : recentEntries.length === 0 ? (
           <div className="text-center py-6 border border-dashed rounded-lg text-xs text-muted-foreground">
-            No lubricant readings submitted yet for this station.
+            No lubricant readings recorded yet for this station.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -231,6 +344,39 @@ export function ManagerLubricantsSummaryWidget({
           </div>
         )}
       </CardContent>
+
+      <LubricantCatalogFormDialog
+        open={catalogDialogOpen}
+        onOpenChange={setCatalogDialogOpen}
+        editingProduct={editingProduct}
+        catalog={catalog}
+        suggestions={suggestions}
+        isMutating={isMutating}
+        onSave={handleSaveCatalogProduct}
+      />
+
+      <Dialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete Lubricant from Catalog</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to remove <strong>{deleteTarget?.name}</strong> from the Bunk Lubricant Catalog?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleConfirmDeleteProduct}
+              disabled={isMutating}
+            >
+              Delete Lubricant
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
