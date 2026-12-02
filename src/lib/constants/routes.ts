@@ -56,6 +56,7 @@ export const ROUTES = {
     COMPLIANCE: "/manager/compliance",
     MAINTENANCE: "/manager/maintenance",
     AUDIT: "/manager/audit",
+    DAILY_WORK_REPORTS: "/manager/daily-work-reports",
     REPORTS: "/manager/reports",
     ANALYTICS: "/manager/analytics",
     NOTIFICATIONS: "/manager/notifications",
