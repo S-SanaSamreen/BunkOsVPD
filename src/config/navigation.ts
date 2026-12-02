@@ -27,8 +27,7 @@ import {
   IndianRupee,
   MessageSquare,
   Package,
-  Scale,
-  Send,
+  FileText,
 } from "lucide-react";
 import { UserRole, AppPlane } from "@/types/common";
 import { ROUTES } from "@/lib/constants/routes";
@@ -386,6 +385,15 @@ export const BUNKOS_NAVIGATION_ITEMS: NavItem[] = [
     label: "Audit & Reconciliation",
     href: ROUTES.MANAGER.AUDIT,
     icon: ClipboardCheck,
+    group: "Records & Staff",
+    allowedRoles: ["STATION_MANAGER"],
+    plane: "WEB",
+  },
+  {
+    id: "manager-daily-work-reports",
+    label: "Daily Work Reports",
+    href: ROUTES.MANAGER.DAILY_WORK_REPORTS,
+    icon: FileText,
     group: "Records & Staff",
     allowedRoles: ["STATION_MANAGER"],
     plane: "WEB",
