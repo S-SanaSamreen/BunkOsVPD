@@ -1,0 +1,367 @@
+"use client";
+
+import * as React from "react";
+import { meterReadingService } from "@/features/meter-readings/services/meterReadingService";
+import { salesService } from "@/features/sales/services/salesService";
+import { fuelPriceService } from "@/features/fuel-prices/services/fuelPriceService";
+import { mockFuelDispensers } from "@/mocks/dispensers/dispenserMockData";
+import { mockManagedUsers } from "@/mocks/users/userMockData";
+import { shiftService } from "@/features/shifts/services/shiftService";
+import { MeterReading } from "@/types/meter-reading";
+import { PaymentReconciliation } from "@/types/sales";
+import { Shift } from "@/types/shift";
+import { FuelPrice } from "@/types/fuel-price";
+import { formatCurrency } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+const EXCEPTION_THRESHOLD = 1;
+
+interface NozzleRow {
+  nozzleId: string;
+  nozzleNumber: string;
+  dispenserName: string;
+  fuelCode: string;
+  openingReading: number | null;
+  closingReading: number | null;
+  volumeDispensed: number | null;
+  pricePerLitre: number | null;
+  expectedAmount: number | null;
+}
+
+interface ShiftRow {
+  shiftId: string;
+  shiftCode: string;
+  shiftDate: string;
+  shiftName: string;
+  attendantNames: string;
+  status: string;
+  nozzles: NozzleRow[];
+  totalExpected: number;
+  totalSubmitted: number;
+  variance: number;
+  hasException: boolean;
+  reconciliationStatus: string;
+}
+
+async function buildShiftRows(
+  stationId: string,
+  allReadings: MeterReading[],
+  reconciliations: PaymentReconciliation[],
+  allShifts: Shift[],
+  prices: FuelPrice[]
+): Promise<ShiftRow[]> {
+  const shifts = allShifts.filter((s) => s.stationId === stationId);
+  const dispensers = mockFuelDispensers.filter((d) => d.stationId === stationId);
+  const userMap = Object.fromEntries(mockManagedUsers.map((u) => [u.id, u.name]));
+
+  return shifts
+    .filter((s) => s.status !== "Scheduled" && s.status !== "Cancelled")
+    .map((shift) => {
+      const shiftReadings = allReadings.filter((r) => r.shiftId === shift.id);
+      const reconciliation = reconciliations.find((r) => r.shiftId === shift.id);
+      const attendantNames = shift.attendantIds.map((id) => userMap[id] || id).join(", ");
+
+      const nozzleRows: NozzleRow[] = [];
+
+      dispensers.forEach((dispenser) => {
+        dispenser.nozzles.forEach((nozzle) => {
+          const opening = shiftReadings.find(
+            (r) => r.nozzleId === nozzle.id && r.readingType === "OPENING"
+          );
+          const closing = shiftReadings.find(
+            (r) => r.nozzleId === nozzle.id && r.readingType === "CLOSING"
+          );
+
+          if (!opening && !closing) return;
+
+          const price = prices.find((p) => p.fuelType.id === nozzle.fuelType.id);
+          const volume =
+            opening && closing
+              ? Math.max(0, closing.readingValue - opening.readingValue)
+              : null;
+          const expectedAmount =
+            volume !== null && price ? volume * price.currentPrice : null;
+
+          nozzleRows.push({
+            nozzleId: nozzle.id,
+            nozzleNumber: nozzle.nozzleNumber,
+            dispenserName: dispenser.name,
+            fuelCode: nozzle.fuelType.code,
+            openingReading: opening?.readingValue ?? null,
+            closingReading: closing?.readingValue ?? null,
+            volumeDispensed: volume,
+            pricePerLitre: price?.currentPrice ?? null,
+            expectedAmount,
+          });
+        });
+      });
+
+      const totalExpected = nozzleRows.reduce((s, n) => s + (n.expectedAmount ?? 0), 0);
+      const totalSubmitted = reconciliation?.recordedAmount ?? 0;
+      const variance = totalSubmitted - totalExpected;
+      const hasException =
+        reconciliation !== undefined && Math.abs(variance) > EXCEPTION_THRESHOLD;
+
+      return {
+        shiftId: shift.id,
+        shiftCode: shift.shiftCode,
+        shiftDate: shift.shiftDate,
+        shiftName: shift.name,
+        attendantNames,
+        status: shift.status,
+        nozzles: nozzleRows,
+        totalExpected,
+        totalSubmitted,
+        variance,
+        hasException,
+        reconciliationStatus: reconciliation?.status ?? "Pending",
+      };
+    });
+}
+
+export function ShiftReconciliationView({ stationId = "stn-01" }: { stationId?: string }) {
+  const [rows, setRows] = React.useState<ShiftRow[]>([]);
+  const [expandedShift, setExpandedShift] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    Promise.all([
+      meterReadingService.getReadings({ stationId }),
+      salesService.getReconciliations({ stationId }),
+      shiftService.getShifts({ stationId }),
+      fuelPriceService.getStationFuelPrices(stationId),
+    ]).then(([readings, reconciliations, shifts, prices]) =>
+      buildShiftRows(stationId, readings, reconciliations, shifts, prices).then((built) => {
+        setRows(built);
+        setExpandedShift((prev) => prev ?? built[0]?.shiftId ?? null);
+      })
+    );
+  }, [stationId]);
+
+  const exceptions = rows.filter((r) => r.hasException).length;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Shift Meter & Collection Reconciliation"
+        description="Per-shift nozzle readings, expected collection (volume × price), vs actual submitted amount. Exceptions flagged automatically."
+        actions={
+          exceptions > 0 ? (
+            <Badge variant="destructive" className="gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5" />
+              {exceptions} Exception{exceptions > 1 ? "s" : ""}
+            </Badge>
+          ) : (
+            <Badge variant="success" className="gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              All Matched
+            </Badge>
+          )
+        }
+      />
+
+      <div className="space-y-3">
+        {rows.map((shift) => (
+          <ShiftCard
+            key={shift.shiftId}
+            shift={shift}
+            expanded={expandedShift === shift.shiftId}
+            onToggle={() =>
+              setExpandedShift(expandedShift === shift.shiftId ? null : shift.shiftId)
+            }
+          />
+        ))}
+
+        {rows.length === 0 && (
+          <div className="text-center py-16 text-muted-foreground text-sm border rounded-lg">
+            No shift data found for this station.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ShiftCard({
+  shift,
+  expanded,
+  onToggle,
+}: {
+  shift: ShiftRow;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  const varianceColor =
+    Math.abs(shift.variance) <= EXCEPTION_THRESHOLD
+      ? "text-emerald-600 dark:text-emerald-400"
+      : shift.variance < 0
+      ? "text-rose-600 dark:text-rose-400"
+      : "text-amber-600 dark:text-amber-400";
+
+  return (
+    <div
+      className={cn(
+        "border rounded-xl bg-card overflow-hidden",
+        shift.hasException && "border-rose-400/60 ring-1 ring-rose-400/20"
+      )}
+    >
+      {/* Collapsible header */}
+      <button
+        onClick={onToggle}
+        className="w-full flex items-center justify-between px-4 py-3 hover:bg-muted/40 transition-colors text-left gap-4"
+      >
+        <div className="flex items-center gap-3 flex-wrap min-w-0">
+          <span className="font-semibold text-sm shrink-0">{shift.shiftCode}</span>
+          <span className="text-xs text-muted-foreground font-mono shrink-0">{shift.shiftDate}</span>
+          <span className="text-xs text-muted-foreground truncate">{shift.attendantNames}</span>
+          <Badge variant="outline" className="text-[10px] shrink-0">{shift.status}</Badge>
+          {shift.hasException && (
+            <Badge variant="destructive" className="text-[10px] gap-1 shrink-0">
+              <AlertTriangle className="w-3 h-3" /> Exception
+            </Badge>
+          )}
+        </div>
+
+        <div className="flex items-center gap-4 shrink-0">
+          <div className="text-right hidden sm:block">
+            <p className="text-[10px] text-muted-foreground">Expected</p>
+            <p className="text-xs font-mono font-bold">{formatCurrency(shift.totalExpected)}</p>
+          </div>
+          <div className="text-right hidden sm:block">
+            <p className="text-[10px] text-muted-foreground">Submitted</p>
+            <p className="text-xs font-mono font-bold">{formatCurrency(shift.totalSubmitted)}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-[10px] text-muted-foreground">Variance</p>
+            <p className={cn("text-xs font-mono font-bold", varianceColor)}>
+              {shift.variance >= 0 ? "+" : ""}
+              {formatCurrency(shift.variance)}
+            </p>
+          </div>
+          {expanded ? (
+            <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />
+          ) : (
+            <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
+          )}
+        </div>
+      </button>
+
+      {/* Expanded nozzle breakdown table */}
+      {expanded && (
+        <div className="border-t border-border">
+          {shift.nozzles.length === 0 ? (
+            <p className="text-xs text-muted-foreground px-4 py-4">
+              No meter readings submitted for this shift yet.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="bg-muted/40 text-muted-foreground">
+                    <th className="text-left px-4 py-2 font-medium">Nozzle</th>
+                    <th className="text-left px-4 py-2 font-medium">Fuel</th>
+                    <th className="text-right px-4 py-2 font-medium">Opening</th>
+                    <th className="text-right px-4 py-2 font-medium">Closing</th>
+                    <th className="text-right px-4 py-2 font-medium">Volume (L)</th>
+                    <th className="text-right px-4 py-2 font-medium">Price/L</th>
+                    <th className="text-right px-4 py-2 font-medium">Expected Amt</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {shift.nozzles.map((n) => (
+                    <tr key={n.nozzleId} className="hover:bg-muted/20">
+                      <td className="px-4 py-2 font-mono">
+                        <div className="font-semibold">{n.nozzleNumber}</div>
+                        <div className="text-[10px] text-muted-foreground truncate max-w-[160px]">
+                          {n.dispenserName}
+                        </div>
+                      </td>
+                      <td className="px-4 py-2">
+                        <Badge variant="outline" className="text-[10px]">{n.fuelCode}</Badge>
+                      </td>
+                      <td className="px-4 py-2 text-right font-mono tabular-nums">
+                        {n.openingReading !== null ? n.openingReading.toFixed(2) : <span className="text-muted-foreground">—</span>}
+                      </td>
+                      <td className="px-4 py-2 text-right font-mono tabular-nums">
+                        {n.closingReading !== null ? n.closingReading.toFixed(2) : <span className="text-muted-foreground">—</span>}
+                      </td>
+                      <td className="px-4 py-2 text-right font-mono tabular-nums font-semibold">
+                        {n.volumeDispensed !== null ? n.volumeDispensed.toFixed(2) : <span className="text-muted-foreground">—</span>}
+                      </td>
+                      <td className="px-4 py-2 text-right font-mono tabular-nums">
+                        {n.pricePerLitre !== null ? `₹${n.pricePerLitre.toFixed(2)}` : <span className="text-muted-foreground">—</span>}
+                      </td>
+                      <td className="px-4 py-2 text-right font-mono tabular-nums font-bold">
+                        {n.expectedAmount !== null ? formatCurrency(n.expectedAmount) : <span className="text-muted-foreground">—</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-muted/30 border-t border-border">
+                    <td colSpan={6} className="px-4 py-2.5 text-right text-xs font-semibold">
+                      Total Expected (Meter × Price):
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-mono font-bold text-sm">
+                      {formatCurrency(shift.totalExpected)}
+                    </td>
+                  </tr>
+                  <tr className="bg-muted/20">
+                    <td colSpan={6} className="px-4 py-2 text-right text-xs font-semibold">
+                      Total Submitted by Attendant:
+                    </td>
+                    <td className="px-4 py-2 text-right font-mono font-bold text-sm">
+                      {shift.totalSubmitted > 0 ? formatCurrency(shift.totalSubmitted) : (
+                        <span className="text-muted-foreground text-xs">Not submitted</span>
+                      )}
+                    </td>
+                  </tr>
+                  <tr
+                    className={cn(
+                      "font-bold border-t border-border",
+                      shift.hasException
+                        ? "bg-rose-50 dark:bg-rose-950/30"
+                        : shift.totalSubmitted > 0
+                        ? "bg-emerald-50 dark:bg-emerald-950/20"
+                        : "bg-muted/10"
+                    )}
+                  >
+                    <td colSpan={6} className="px-4 py-2.5 text-right text-xs">
+                      {shift.hasException ? (
+                        <span className="flex items-center justify-end gap-1 text-rose-700 dark:text-rose-400">
+                          <AlertTriangle className="w-3.5 h-3.5" /> Exception — Variance:
+                        </span>
+                      ) : shift.totalSubmitted > 0 ? (
+                        <span className="flex items-center justify-end gap-1 text-emerald-700 dark:text-emerald-400">
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Matched — Variance:
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">Awaiting submission</span>
+                      )}
+                    </td>
+                    <td
+                      className={cn(
+                        "px-4 py-2.5 text-right font-mono font-bold text-sm",
+                        shift.hasException
+                          ? "text-rose-700 dark:text-rose-400"
+                          : shift.totalSubmitted > 0
+                          ? "text-emerald-700 dark:text-emerald-400"
+                          : "text-muted-foreground"
+                      )}
+                    >
+                      {shift.totalSubmitted > 0
+                        ? `${shift.variance >= 0 ? "+" : ""}${formatCurrency(shift.variance)}`
+                        : "—"}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

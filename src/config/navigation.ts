@@ -27,6 +27,8 @@ import {
   IndianRupee,
   MessageSquare,
   Package,
+  Scale,
+  Send,
 } from "lucide-react";
 import { UserRole, AppPlane } from "@/types/common";
 import { ROUTES } from "@/lib/constants/routes";
@@ -250,6 +252,17 @@ export const BUNKOS_NAVIGATION_ITEMS: NavItem[] = [
     plane: "WEB",
   },
   {
+    id: "manager-shift-reconciliation",
+    label: "Shift Reconciliation",
+    href: ROUTES.MANAGER.SHIFT_RECONCILIATION,
+    icon: Scale,
+    group: "Daily Operations",
+    allowedRoles: ["STATION_MANAGER"],
+    plane: "WEB",
+    badge: "New",
+    badgeVariant: "info",
+  },
+  {
     id: "manager-shifts",
     label: "Shift Operations",
     href: ROUTES.MANAGER.SHIFTS,
@@ -450,6 +463,15 @@ export const BUNKOS_NAVIGATION_ITEMS: NavItem[] = [
     label: "My Shifts",
     href: ROUTES.ATTENDANT.SHIFTS,
     icon: Clock,
+    group: "Duty Session",
+    allowedRoles: ["PUMP_OPERATOR"],
+    plane: "WEB",
+  },
+  {
+    id: "attendant-shift-submission",
+    label: "Submit Shift",
+    href: ROUTES.ATTENDANT.SHIFT_SUBMISSION,
+    icon: Send,
     group: "Duty Session",
     allowedRoles: ["PUMP_OPERATOR"],
     plane: "WEB",
