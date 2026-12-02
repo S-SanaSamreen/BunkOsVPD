@@ -19,9 +19,14 @@ export default function FeedbackPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
-    await addSubmission({ type: "feedback", stationId: "stn-001", ...form });
-    setLoading(false);
-    setSubmitted(true);
+    try {
+      await addSubmission({ type: "feedback", stationId: "stn-001", ...form });
+      setSubmitted(true);
+    } catch {
+      alert("Failed to submit. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   if (submitted) {
