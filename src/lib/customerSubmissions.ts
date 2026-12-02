@@ -1,3 +1,5 @@
+const API = process.env.NEXT_PUBLIC_API_URL;
+
 export type SubmissionType = "complaint" | "feedback";
 
 export interface CustomerSubmission {
@@ -12,27 +14,39 @@ export interface CustomerSubmission {
   status: "new" | "reviewed";
 }
 
-export async function getSubmissions(): Promise<CustomerSubmission[]> {
-  const res = await fetch("/api/submissions", { cache: "no-store" });
+function toSubmission(row: Record<string, unknown>): CustomerSubmission {
+  return {
+    id: row.id as string,
+    type: row.type as SubmissionType,
+    stationId: (row.station_id ?? row.stationId) as string,
+    name: row.name as string,
+    phone: row.phone as string,
+    message: row.message as string,
+    rating: row.rating as number | undefined,
+    submittedAt: (row.submitted_at ?? row.submittedAt) as string,
+    status: row.status as "new" | "reviewed",
+  };
+}
+
+export async function getSubmissions(stationId?: string): Promise<CustomerSubmission[]> {
+  const params = stationId ? `?stationId=${stationId}` : "";
+  const res = await fetch(`${API}/submissions${params}`, { cache: "no-store" });
   if (!res.ok) return [];
-  return res.json();
+  const data = await res.json();
+  return data.map(toSubmission);
 }
 
 export async function addSubmission(
   data: Omit<CustomerSubmission, "id" | "submittedAt" | "status">
 ): Promise<CustomerSubmission> {
-  const res = await fetch("/api/submissions", {
+  const res = await fetch(`${API}/submissions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
   });
-  return res.json();
+  return toSubmission(await res.json());
 }
 
 export async function markReviewed(id: string): Promise<void> {
-  await fetch("/api/submissions", {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id }),
-  });
+  await fetch(`${API}/submissions/${id}/review`, { method: "PATCH" });
 }
