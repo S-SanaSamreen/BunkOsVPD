@@ -1,12 +1,16 @@
 "use client";
 
 import * as React from "react";
-import { mockMeterReadings } from "@/mocks/meter-readings/meterReadingMockData";
-import { mockPaymentReconciliations } from "@/mocks/sales/salesMockData";
-import { mockFuelPrices } from "@/mocks/fuel-prices/fuelPriceMockData";
+import { meterReadingService } from "@/features/meter-readings/services/meterReadingService";
+import { salesService } from "@/features/sales/services/salesService";
+import { fuelPriceService } from "@/features/fuel-prices/services/fuelPriceService";
 import { mockFuelDispensers } from "@/mocks/dispensers/dispenserMockData";
-import { mockShifts } from "@/mocks/shifts/shiftMockData";
 import { mockManagedUsers } from "@/mocks/users/userMockData";
+import { shiftService } from "@/features/shifts/services/shiftService";
+import { MeterReading } from "@/types/meter-reading";
+import { PaymentReconciliation } from "@/types/sales";
+import { Shift } from "@/types/shift";
+import { FuelPrice } from "@/types/fuel-price";
 import { formatCurrency } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -42,17 +46,22 @@ interface ShiftRow {
   reconciliationStatus: string;
 }
 
-function buildShiftRows(stationId: string): ShiftRow[] {
-  const shifts = mockShifts.filter((s) => s.stationId === stationId);
+async function buildShiftRows(
+  stationId: string,
+  allReadings: MeterReading[],
+  reconciliations: PaymentReconciliation[],
+  allShifts: Shift[],
+  prices: FuelPrice[]
+): Promise<ShiftRow[]> {
+  const shifts = allShifts.filter((s) => s.stationId === stationId);
   const dispensers = mockFuelDispensers.filter((d) => d.stationId === stationId);
-  const prices = mockFuelPrices.filter((p) => p.stationId === stationId);
   const userMap = Object.fromEntries(mockManagedUsers.map((u) => [u.id, u.name]));
 
   return shifts
     .filter((s) => s.status !== "Scheduled" && s.status !== "Cancelled")
     .map((shift) => {
-      const shiftReadings = mockMeterReadings.filter((r) => r.shiftId === shift.id);
-      const reconciliation = mockPaymentReconciliations.find((r) => r.shiftId === shift.id);
+      const shiftReadings = allReadings.filter((r) => r.shiftId === shift.id);
+      const reconciliation = reconciliations.find((r) => r.shiftId === shift.id);
       const attendantNames = shift.attendantIds.map((id) => userMap[id] || id).join(", ");
 
       const nozzleRows: NozzleRow[] = [];
@@ -114,10 +123,22 @@ function buildShiftRows(stationId: string): ShiftRow[] {
 }
 
 export function ShiftReconciliationView({ stationId = "stn-01" }: { stationId?: string }) {
-  const rows = React.useMemo(() => buildShiftRows(stationId), [stationId]);
-  const [expandedShift, setExpandedShift] = React.useState<string | null>(
-    rows[0]?.shiftId ?? null
-  );
+  const [rows, setRows] = React.useState<ShiftRow[]>([]);
+  const [expandedShift, setExpandedShift] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    Promise.all([
+      meterReadingService.getReadings({ stationId }),
+      salesService.getReconciliations({ stationId }),
+      shiftService.getShifts({ stationId }),
+      fuelPriceService.getStationFuelPrices(stationId),
+    ]).then(([readings, reconciliations, shifts, prices]) =>
+      buildShiftRows(stationId, readings, reconciliations, shifts, prices).then((built) => {
+        setRows(built);
+        setExpandedShift((prev) => prev ?? built[0]?.shiftId ?? null);
+      })
+    );
+  }, [stationId]);
 
   const exceptions = rows.filter((r) => r.hasException).length;
 

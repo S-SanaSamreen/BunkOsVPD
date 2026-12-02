@@ -1,15 +1,7 @@
-import {
-  Shift,
-  ShiftFormData,
-  ShiftFilter,
-  ShiftSummaryMetrics,
-} from "@/types/shift";
+import { Shift, ShiftFormData, ShiftFilter, ShiftSummaryMetrics } from "@/types/shift";
+import { supabase } from "@/lib/supabase";
 import { mockShifts } from "@/mocks/shifts/shiftMockData";
 
-/**
- * Service contract for Shift Management operations.
- * Strictly decoupled from direct FastAPI backend endpoints.
- */
 export interface IShiftService {
   getShifts(filter?: ShiftFilter): Promise<Shift[]>;
   getShiftById(shiftId: string): Promise<Shift | null>;
@@ -25,105 +17,115 @@ export interface IShiftService {
   getShiftSummary(filter?: { stationId?: string; managerId?: string; attendantId?: string }): Promise<ShiftSummaryMetrics>;
 }
 
-/**
- * In-memory Mock implementation of IShiftService.
- */
-export class MockShiftService implements IShiftService {
-  private shifts: Shift[] = JSON.parse(JSON.stringify(mockShifts));
+// Map DB row → Shift
+function toShift(row: Record<string, unknown>): Shift {
+  return {
+    id: row.id as string,
+    stationId: row.station_id as string,
+    shiftCode: row.shift_code as string,
+    name: row.name as string,
+    shiftDate: row.shift_date as string,
+    startTime: row.start_time as string,
+    endTime: row.end_time as string,
+    status: row.status as Shift["status"],
+    managerId: row.manager_id as string,
+    attendantIds: (row.attendant_ids as string[]) || [],
+    notes: row.notes as string | undefined,
+    createdAt: row.created_at as string,
+    updatedAt: row.updated_at as string,
+    startedAt: row.started_at as string | undefined,
+    submittedAt: row.submitted_at as string | undefined,
+    verifiedAt: row.verified_at as string | undefined,
+    closedAt: row.closed_at as string | undefined,
+    cancelledAt: row.cancelled_at as string | undefined,
+  };
+}
 
-  private delay(ms: number = 150): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+// Map Shift → DB row
+function toRow(shift: Partial<Shift>) {
+  return {
+    ...(shift.id && { id: shift.id }),
+    ...(shift.stationId && { station_id: shift.stationId }),
+    ...(shift.shiftCode && { shift_code: shift.shiftCode }),
+    ...(shift.name && { name: shift.name }),
+    ...(shift.shiftDate && { shift_date: shift.shiftDate }),
+    ...(shift.startTime && { start_time: shift.startTime }),
+    ...(shift.endTime && { end_time: shift.endTime }),
+    ...(shift.status && { status: shift.status }),
+    ...(shift.managerId && { manager_id: shift.managerId }),
+    ...(shift.attendantIds && { attendant_ids: shift.attendantIds }),
+    notes: shift.notes ?? null,
+    updated_at: new Date().toISOString(),
+    ...(shift.startedAt !== undefined && { started_at: shift.startedAt }),
+    ...(shift.submittedAt !== undefined && { submitted_at: shift.submittedAt }),
+    ...(shift.verifiedAt !== undefined && { verified_at: shift.verifiedAt }),
+    ...(shift.closedAt !== undefined && { closed_at: shift.closedAt }),
+    ...(shift.cancelledAt !== undefined && { cancelled_at: shift.cancelledAt }),
+  };
+}
+
+async function ensureSeeded() {
+  const { count } = await supabase.from("shifts").select("*", { count: "exact", head: true });
+  if ((count ?? 0) === 0) {
+    const rows = mockShifts.map((s) => ({
+      id: s.id,
+      station_id: s.stationId,
+      shift_code: s.shiftCode,
+      name: s.name,
+      shift_date: s.shiftDate,
+      start_time: s.startTime,
+      end_time: s.endTime,
+      status: s.status,
+      manager_id: s.managerId,
+      attendant_ids: s.attendantIds,
+      notes: s.notes ?? null,
+      created_at: s.createdAt,
+      updated_at: s.updatedAt,
+      started_at: s.startedAt ?? null,
+      submitted_at: s.submittedAt ?? null,
+      verified_at: s.verifiedAt ?? null,
+      closed_at: s.closedAt ?? null,
+      cancelled_at: s.cancelledAt ?? null,
+    }));
+    await supabase.from("shifts").insert(rows);
   }
+}
 
+class SupabaseShiftService implements IShiftService {
   async getShifts(filter?: ShiftFilter): Promise<Shift[]> {
-    await this.delay();
-    let result = [...this.shifts];
-
-    if (filter?.stationId && filter.stationId !== "ALL") {
-      result = result.filter((s) => s.stationId === filter.stationId);
-    }
-
-    if (filter?.status && filter.status !== "ALL") {
-      result = result.filter((s) => s.status === filter.status);
-    }
-
-    if (filter?.date && filter.date.trim()) {
-      result = result.filter((s) => s.shiftDate === filter.date);
-    }
-
-    if (filter?.managerId) {
-      const mgrId = filter.managerId;
-      result = result.filter(
-        (s) => s.managerId === mgrId || (mgrId.includes("manager") && s.managerId.includes("mgr"))
-      );
-    }
-
+    await ensureSeeded();
+    let query = supabase.from("shifts").select("*");
+    if (filter?.stationId && filter.stationId !== "ALL") query = query.eq("station_id", filter.stationId);
+    if (filter?.status && filter.status !== "ALL") query = query.eq("status", filter.status);
+    if (filter?.date) query = query.eq("shift_date", filter.date);
+    if (filter?.managerId) query = query.eq("manager_id", filter.managerId);
+    const { data, error } = await query.order("shift_date", { ascending: false });
+    if (error) throw new Error(error.message);
+    let shifts = (data || []).map(toShift);
     if (filter?.attendantId) {
-      const attId = filter.attendantId;
-      result = result.filter(
-        (s) =>
-          s.attendantIds.includes(attId) ||
-          (attId.includes("attendant") && s.attendantIds.some((id) => id.includes("op-01")))
-      );
+      const id = filter.attendantId;
+      shifts = shifts.filter((s) => s.attendantIds.includes(id) || (id.includes("attendant") && s.attendantIds.some((a) => a.includes("op-01"))));
     }
-
-    if (filter?.search && filter.search.trim()) {
-      const q = filter.search.toLowerCase().trim();
-      result = result.filter(
-        (s) =>
-          s.name.toLowerCase().includes(q) ||
-          s.shiftCode.toLowerCase().includes(q) ||
-          s.notes?.toLowerCase().includes(q)
-      );
+    if (filter?.search) {
+      const q = filter.search.toLowerCase();
+      shifts = shifts.filter((s) => s.name.toLowerCase().includes(q) || s.shiftCode.toLowerCase().includes(q));
     }
-
-    // Sort default descending by shiftDate then startTime
-    result.sort((a, b) => {
-      const dateCmp = new Date(b.shiftDate).getTime() - new Date(a.shiftDate).getTime();
-      if (dateCmp !== 0) return dateCmp;
-      return b.startTime.localeCompare(a.startTime);
-    });
-
-    return JSON.parse(JSON.stringify(result));
+    return shifts;
   }
 
   async getShiftById(shiftId: string): Promise<Shift | null> {
-    await this.delay(100);
-    const item = this.shifts.find((s) => s.id === shiftId);
-    return item ? JSON.parse(JSON.stringify(item)) : null;
+    const { data } = await supabase.from("shifts").select("*").eq("id", shiftId).single();
+    return data ? toShift(data) : null;
   }
 
   async createShift(data: ShiftFormData): Promise<Shift> {
-    await this.delay(200);
-
-    if (!data.stationId) {
-      throw new Error("Fuel station is required.");
-    }
-    if (!data.name || !data.name.trim()) {
-      throw new Error("Shift name is required.");
-    }
-    if (!data.shiftDate) {
-      throw new Error("Shift date is required.");
-    }
-    if (!data.startTime || !data.endTime) {
-      throw new Error("Start and End times are required.");
-    }
-    if (!data.managerId) {
-      throw new Error("Station Manager is required.");
-    }
-    if (!data.attendantIds || data.attendantIds.length === 0) {
-      throw new Error("At least one pump attendant must be assigned to the shift.");
-    }
-
     const now = new Date().toISOString();
     const dateCompact = data.shiftDate.replace(/-/g, "");
-    const randomSuffix = String(Math.floor(100 + Math.random() * 900));
-    const generatedCode = `SH-${dateCompact}-${randomSuffix}`;
-
+    const code = `SH-${dateCompact}-${Math.floor(100 + Math.random() * 900)}`;
     const newShift: Shift = {
-      id: `sh-${String(Date.now()).slice(-5)}`,
+      id: `sh-${Date.now()}`,
       stationId: data.stationId,
-      shiftCode: generatedCode,
+      shiftCode: code,
       name: data.name.trim(),
       shiftDate: data.shiftDate,
       startTime: data.startTime,
@@ -131,226 +133,104 @@ export class MockShiftService implements IShiftService {
       status: "Scheduled",
       managerId: data.managerId,
       attendantIds: Array.from(new Set(data.attendantIds)),
-      notes: data.notes?.trim() || undefined,
+      notes: data.notes?.trim(),
       createdAt: now,
       updatedAt: now,
     };
-
-    this.shifts.unshift(newShift);
-    return JSON.parse(JSON.stringify(newShift));
+    const { error } = await supabase.from("shifts").insert({
+      id: newShift.id, station_id: newShift.stationId, shift_code: newShift.shiftCode,
+      name: newShift.name, shift_date: newShift.shiftDate, start_time: newShift.startTime,
+      end_time: newShift.endTime, status: newShift.status, manager_id: newShift.managerId,
+      attendant_ids: newShift.attendantIds, notes: newShift.notes ?? null,
+      created_at: now, updated_at: now,
+    });
+    if (error) throw new Error(error.message);
+    return newShift;
   }
 
   async updateShift(shiftId: string, data: ShiftFormData): Promise<Shift> {
-    await this.delay(200);
-
-    const index = this.shifts.findIndex((s) => s.id === shiftId);
-    if (index === -1) {
-      throw new Error(`Shift with ID "${shiftId}" not found.`);
-    }
-
-    const current = this.shifts[index];
-    if (current.status === "Closed" || current.status === "Cancelled") {
-      throw new Error(`Cannot edit a shift that is already ${current.status}.`);
-    }
-
-    const updated: Shift = {
-      ...current,
-      stationId: data.stationId || current.stationId,
-      name: data.name.trim(),
-      shiftDate: data.shiftDate,
-      startTime: data.startTime,
-      endTime: data.endTime,
-      managerId: data.managerId,
-      attendantIds: Array.from(new Set(data.attendantIds)),
-      notes: data.notes?.trim() || undefined,
-      updatedAt: new Date().toISOString(),
-    };
-
-    this.shifts[index] = updated;
-    return JSON.parse(JSON.stringify(updated));
+    const existing = await this.getShiftById(shiftId);
+    if (!existing) throw new Error("Shift not found.");
+    const updated: Shift = { ...existing, ...data, attendantIds: Array.from(new Set(data.attendantIds)), updatedAt: new Date().toISOString() };
+    const { error } = await supabase.from("shifts").update(toRow(updated)).eq("id", shiftId);
+    if (error) throw new Error(error.message);
+    return updated;
   }
 
   async startShift(shiftId: string): Promise<Shift> {
-    await this.delay(150);
-    const index = this.shifts.findIndex((s) => s.id === shiftId);
-    if (index === -1) throw new Error("Shift not found.");
-
-    const current = this.shifts[index];
-    if (current.status !== "Scheduled") {
-      throw new Error(`Cannot start shift from current status "${current.status}".`);
-    }
-
     const now = new Date().toISOString();
-    const updated: Shift = {
-      ...current,
-      status: "Open",
-      startedAt: now,
-      updatedAt: now,
-    };
-    this.shifts[index] = updated;
-    return JSON.parse(JSON.stringify(updated));
+    const { data, error } = await supabase.from("shifts").update({ status: "Open", started_at: now, updated_at: now }).eq("id", shiftId).select().single();
+    if (error) throw new Error(error.message);
+    return toShift(data);
   }
 
   async submitShift(shiftId: string, notes?: string): Promise<Shift> {
-    await this.delay(150);
-    const index = this.shifts.findIndex((s) => s.id === shiftId);
-    if (index === -1) throw new Error("Shift not found.");
-
-    const current = this.shifts[index];
-    if (current.status !== "Open") {
-      throw new Error(`Cannot submit shift from current status "${current.status}".`);
-    }
-
     const now = new Date().toISOString();
-    const updated: Shift = {
-      ...current,
-      status: "Submitted",
-      submittedAt: now,
-      updatedAt: now,
-      notes: notes ? (current.notes ? `${current.notes} | Note: ${notes}` : notes) : current.notes,
-    };
-    this.shifts[index] = updated;
-    return JSON.parse(JSON.stringify(updated));
+    const existing = await this.getShiftById(shiftId);
+    if (!existing) throw new Error("Shift not found.");
+    const updatedNotes = notes ? (existing.notes ? `${existing.notes} | Note: ${notes}` : notes) : existing.notes;
+    const { data, error } = await supabase.from("shifts").update({ status: "Submitted", submitted_at: now, updated_at: now, notes: updatedNotes ?? null }).eq("id", shiftId).select().single();
+    if (error) throw new Error(error.message);
+    return toShift(data);
   }
 
   async beginVerification(shiftId: string): Promise<Shift> {
-    await this.delay(150);
-    const index = this.shifts.findIndex((s) => s.id === shiftId);
-    if (index === -1) throw new Error("Shift not found.");
-
-    const current = this.shifts[index];
-    if (current.status !== "Submitted") {
-      throw new Error(`Cannot begin verification for shift with status "${current.status}".`);
-    }
-
     const now = new Date().toISOString();
-    const updated: Shift = {
-      ...current,
-      status: "Under Verification",
-      updatedAt: now,
-    };
-    this.shifts[index] = updated;
-    return JSON.parse(JSON.stringify(updated));
+    const { data, error } = await supabase.from("shifts").update({ status: "Under Verification", updated_at: now }).eq("id", shiftId).select().single();
+    if (error) throw new Error(error.message);
+    return toShift(data);
   }
 
   async verifyShift(shiftId: string, notes?: string): Promise<Shift> {
-    await this.delay(150);
-    const index = this.shifts.findIndex((s) => s.id === shiftId);
-    if (index === -1) throw new Error("Shift not found.");
-
-    const current = this.shifts[index];
-    if (current.status !== "Under Verification" && current.status !== "Submitted") {
-      throw new Error(`Cannot verify shift from current status "${current.status}".`);
-    }
-
     const now = new Date().toISOString();
-    const updated: Shift = {
-      ...current,
-      status: "Verified",
-      verifiedAt: now,
-      updatedAt: now,
-      notes: notes ? (current.notes ? `${current.notes} | Verification: ${notes}` : notes) : current.notes,
-    };
-    this.shifts[index] = updated;
-    return JSON.parse(JSON.stringify(updated));
+    const existing = await this.getShiftById(shiftId);
+    if (!existing) throw new Error("Shift not found.");
+    const updatedNotes = notes ? (existing.notes ? `${existing.notes} | Verification: ${notes}` : notes) : existing.notes;
+    const { data, error } = await supabase.from("shifts").update({ status: "Verified", verified_at: now, updated_at: now, notes: updatedNotes ?? null }).eq("id", shiftId).select().single();
+    if (error) throw new Error(error.message);
+    return toShift(data);
   }
 
   async returnShiftForRevision(shiftId: string, notes: string): Promise<Shift> {
-    await this.delay(150);
-    const index = this.shifts.findIndex((s) => s.id === shiftId);
-    if (index === -1) throw new Error("Shift not found.");
-
-    const current = this.shifts[index];
-    if (current.status !== "Under Verification" && current.status !== "Submitted") {
-      throw new Error(`Cannot return shift from status "${current.status}".`);
-    }
-
     const now = new Date().toISOString();
-    const updated: Shift = {
-      ...current,
-      status: "Open",
-      updatedAt: now,
-      notes: current.notes ? `${current.notes} | Revision requested: ${notes}` : `Revision requested: ${notes}`,
-    };
-    this.shifts[index] = updated;
-    return JSON.parse(JSON.stringify(updated));
+    const existing = await this.getShiftById(shiftId);
+    if (!existing) throw new Error("Shift not found.");
+    const updatedNotes = existing.notes ? `${existing.notes} | Revision requested: ${notes}` : `Revision requested: ${notes}`;
+    const { data, error } = await supabase.from("shifts").update({ status: "Open", updated_at: now, notes: updatedNotes }).eq("id", shiftId).select().single();
+    if (error) throw new Error(error.message);
+    return toShift(data);
   }
 
   async closeShift(shiftId: string): Promise<Shift> {
-    await this.delay(150);
-    const index = this.shifts.findIndex((s) => s.id === shiftId);
-    if (index === -1) throw new Error("Shift not found.");
-
-    const current = this.shifts[index];
-    if (current.status !== "Verified") {
-      throw new Error(`Cannot close shift that is not in "Verified" status.`);
-    }
-
     const now = new Date().toISOString();
-    const updated: Shift = {
-      ...current,
-      status: "Closed",
-      closedAt: now,
-      updatedAt: now,
-    };
-    this.shifts[index] = updated;
-    return JSON.parse(JSON.stringify(updated));
+    const { data, error } = await supabase.from("shifts").update({ status: "Closed", closed_at: now, updated_at: now }).eq("id", shiftId).select().single();
+    if (error) throw new Error(error.message);
+    return toShift(data);
   }
 
   async cancelShift(shiftId: string, reason?: string): Promise<Shift> {
-    await this.delay(150);
-    const index = this.shifts.findIndex((s) => s.id === shiftId);
-    if (index === -1) throw new Error("Shift not found.");
-
-    const current = this.shifts[index];
-    if (current.status !== "Scheduled") {
-      throw new Error(`Cannot cancel a shift that is "${current.status}". Only scheduled shifts can be cancelled.`);
-    }
-
     const now = new Date().toISOString();
-    const updated: Shift = {
-      ...current,
-      status: "Cancelled",
-      cancelledAt: now,
-      updatedAt: now,
-      notes: reason ? (current.notes ? `${current.notes} | Cancelled: ${reason}` : `Cancelled: ${reason}`) : current.notes,
-    };
-    this.shifts[index] = updated;
-    return JSON.parse(JSON.stringify(updated));
+    const existing = await this.getShiftById(shiftId);
+    if (!existing) throw new Error("Shift not found.");
+    const updatedNotes = reason ? (existing.notes ? `${existing.notes} | Cancelled: ${reason}` : `Cancelled: ${reason}`) : existing.notes;
+    const { data, error } = await supabase.from("shifts").update({ status: "Cancelled", cancelled_at: now, updated_at: now, notes: updatedNotes ?? null }).eq("id", shiftId).select().single();
+    if (error) throw new Error(error.message);
+    return toShift(data);
   }
 
-  async getShiftSummary(filter?: { stationId?: string; managerId?: string; attendantId?: string }): Promise<ShiftSummaryMetrics> {
-    await this.delay(50);
-    let list = [...this.shifts];
-
-    if (filter?.stationId && filter.stationId !== "ALL") {
-      list = list.filter((s) => s.stationId === filter.stationId);
-    }
-    if (filter?.managerId) {
-      const mgrId = filter.managerId;
-      list = list.filter((s) => s.managerId === mgrId || (mgrId.includes("manager") && s.managerId.includes("mgr")));
-    }
-    if (filter?.attendantId) {
-      const attId = filter.attendantId;
-      list = list.filter(
-        (s) => s.attendantIds.includes(attId) || (attId.includes("attendant") && s.attendantIds.some((id) => id.includes("op-01")))
-      );
-    }
-
-    const totalShifts = list.length;
-    const openShifts = list.filter((s) => s.status === "Open").length;
-    const pendingVerification = list.filter((s) => s.status === "Submitted" || s.status === "Under Verification").length;
-    const closedShifts = list.filter((s) => s.status === "Closed").length;
-    const scheduledShifts = list.filter((s) => s.status === "Scheduled").length;
-
+  async getShiftSummary(filter?: { stationId?: string }): Promise<ShiftSummaryMetrics> {
+    let query = supabase.from("shifts").select("status");
+    if (filter?.stationId && filter.stationId !== "ALL") query = query.eq("station_id", filter.stationId);
+    const { data } = await query;
+    const list = data || [];
     return {
-      totalShifts,
-      openShifts,
-      pendingVerification,
-      closedShifts,
-      scheduledShifts,
+      totalShifts: list.length,
+      openShifts: list.filter((s) => s.status === "Open").length,
+      pendingVerification: list.filter((s) => s.status === "Submitted" || s.status === "Under Verification").length,
+      closedShifts: list.filter((s) => s.status === "Closed").length,
+      scheduledShifts: list.filter((s) => s.status === "Scheduled").length,
     };
   }
 }
 
-export const shiftService: IShiftService = new MockShiftService();
+export const shiftService: IShiftService = new SupabaseShiftService();

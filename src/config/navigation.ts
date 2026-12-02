@@ -28,6 +28,7 @@ import {
   MessageSquare,
   Package,
   Scale,
+  Send,
 } from "lucide-react";
 import { UserRole, AppPlane } from "@/types/common";
 import { ROUTES } from "@/lib/constants/routes";
@@ -462,6 +463,15 @@ export const BUNKOS_NAVIGATION_ITEMS: NavItem[] = [
     label: "My Shifts",
     href: ROUTES.ATTENDANT.SHIFTS,
     icon: Clock,
+    group: "Duty Session",
+    allowedRoles: ["PUMP_OPERATOR"],
+    plane: "WEB",
+  },
+  {
+    id: "attendant-shift-submission",
+    label: "Submit Shift",
+    href: ROUTES.ATTENDANT.SHIFT_SUBMISSION,
+    icon: Send,
     group: "Duty Session",
     allowedRoles: ["PUMP_OPERATOR"],
     plane: "WEB",

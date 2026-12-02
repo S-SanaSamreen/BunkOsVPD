@@ -1,16 +1,7 @@
-import {
-  MeterReading,
-  MeterReadingType,
-  ShiftMeterReadingsFormData,
-  MeterReadingFilter,
-  MeterReadingSummaryMetrics,
-} from "@/types/meter-reading";
+import { MeterReading, MeterReadingType, ShiftMeterReadingsFormData, MeterReadingFilter, MeterReadingSummaryMetrics } from "@/types/meter-reading";
+import { supabase } from "@/lib/supabase";
 import { mockMeterReadings } from "@/mocks/meter-readings/meterReadingMockData";
 
-/**
- * Service contract for Nozzle-Level Meter Reading operations.
- * Strictly decoupled from direct backend / FastAPI dependencies.
- */
 export interface IMeterReadingService {
   getReadings(filter?: MeterReadingFilter): Promise<MeterReading[]>;
   getReadingById(id: string): Promise<MeterReading | null>;
@@ -18,285 +9,156 @@ export interface IMeterReadingService {
   saveShiftReadings(data: ShiftMeterReadingsFormData): Promise<MeterReading[]>;
   submitShiftReadings(shiftId: string, readingType: MeterReadingType): Promise<MeterReading[]>;
   beginVerification(shiftId: string, readingType: MeterReadingType): Promise<MeterReading[]>;
-  verifyShiftReadings(
-    shiftId: string,
-    readingType: MeterReadingType,
-    verifiedBy: string,
-    notes?: string
-  ): Promise<MeterReading[]>;
-  returnShiftReadings(
-    shiftId: string,
-    readingType: MeterReadingType,
-    reason: string
-  ): Promise<MeterReading[]>;
+  verifyShiftReadings(shiftId: string, readingType: MeterReadingType, verifiedBy: string, notes?: string): Promise<MeterReading[]>;
+  returnShiftReadings(shiftId: string, readingType: MeterReadingType, reason: string): Promise<MeterReading[]>;
   getSummary(filter?: MeterReadingFilter): Promise<MeterReadingSummaryMetrics>;
 }
 
-/**
- * In-memory Mock implementation of IMeterReadingService.
- */
-export class MockMeterReadingService implements IMeterReadingService {
-  private readings: MeterReading[] = JSON.parse(JSON.stringify(mockMeterReadings));
+function toReading(row: Record<string, unknown>): MeterReading {
+  return {
+    id: row.id as string,
+    stationId: row.station_id as string,
+    shiftId: row.shift_id as string,
+    dispenserId: row.dispenser_id as string,
+    nozzleId: row.nozzle_id as string,
+    readingType: row.reading_type as MeterReadingType,
+    readingValue: Number(row.reading_value),
+    recordedAt: row.recorded_at as string,
+    recordedBy: row.recorded_by as string,
+    status: row.status as MeterReading["status"],
+    verifiedBy: row.verified_by as string | undefined,
+    verifiedAt: row.verified_at as string | undefined,
+    notes: row.notes as string | undefined,
+    returnReason: row.return_reason as string | undefined,
+    createdAt: row.created_at as string,
+    updatedAt: row.updated_at as string,
+  };
+}
 
-  private delay(ms: number = 150): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+async function ensureSeeded() {
+  const { count } = await supabase.from("meter_readings").select("*", { count: "exact", head: true });
+  if ((count ?? 0) === 0) {
+    const rows = mockMeterReadings.map((r) => ({
+      id: r.id, station_id: r.stationId, shift_id: r.shiftId,
+      dispenser_id: r.dispenserId, nozzle_id: r.nozzleId,
+      reading_type: r.readingType, reading_value: r.readingValue,
+      recorded_at: r.recordedAt, recorded_by: r.recordedBy, status: r.status,
+      verified_by: r.verifiedBy ?? null, verified_at: r.verifiedAt ?? null,
+      notes: r.notes ?? null, return_reason: r.returnReason ?? null,
+      created_at: r.createdAt, updated_at: r.updatedAt,
+    }));
+    await supabase.from("meter_readings").insert(rows);
   }
+}
 
+class SupabaseMeterReadingService implements IMeterReadingService {
   async getReadings(filter?: MeterReadingFilter): Promise<MeterReading[]> {
-    await this.delay();
-    let result = [...this.readings];
-
-    if (filter?.stationId && filter.stationId !== "ALL") {
-      result = result.filter((r) => r.stationId === filter.stationId);
-    }
-
-    if (filter?.shiftId && filter.shiftId !== "ALL") {
-      result = result.filter((r) => r.shiftId === filter.shiftId);
-    }
-
-    if (filter?.readingType && filter.readingType !== "ALL") {
-      result = result.filter((r) => r.readingType === filter.readingType);
-    }
-
-    if (filter?.status && filter.status !== "ALL") {
-      result = result.filter((r) => r.status === filter.status);
-    }
-
-    if (filter?.dispenserId && filter.dispenserId !== "ALL") {
-      result = result.filter((r) => r.dispenserId === filter.dispenserId);
-    }
-
-    if (filter?.date && filter.date.trim()) {
-      result = result.filter((r) => r.recordedAt.startsWith(filter.date!));
-    }
-
-    if (filter?.search && filter.search.trim()) {
-      const q = filter.search.toLowerCase().trim();
-      result = result.filter(
-        (r) =>
-          r.shiftId.toLowerCase().includes(q) ||
-          r.nozzleId.toLowerCase().includes(q) ||
-          r.dispenserId.toLowerCase().includes(q) ||
-          r.notes?.toLowerCase().includes(q) ||
-          r.returnReason?.toLowerCase().includes(q)
-      );
-    }
-
-    // Default sorting by recordedAt descending
-    result.sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime());
-
-    return JSON.parse(JSON.stringify(result));
+    await ensureSeeded();
+    let query = supabase.from("meter_readings").select("*");
+    if (filter?.stationId && filter.stationId !== "ALL") query = query.eq("station_id", filter.stationId);
+    if (filter?.shiftId && filter.shiftId !== "ALL") query = query.eq("shift_id", filter.shiftId);
+    if (filter?.readingType && filter.readingType !== "ALL") query = query.eq("reading_type", filter.readingType);
+    if (filter?.status && filter.status !== "ALL") query = query.eq("status", filter.status);
+    if (filter?.dispenserId && filter.dispenserId !== "ALL") query = query.eq("dispenser_id", filter.dispenserId);
+    const { data, error } = await query.order("recorded_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []).map(toReading);
   }
 
   async getReadingById(id: string): Promise<MeterReading | null> {
-    await this.delay(100);
-    const item = this.readings.find((r) => r.id === id);
-    return item ? JSON.parse(JSON.stringify(item)) : null;
+    const { data } = await supabase.from("meter_readings").select("*").eq("id", id).single();
+    return data ? toReading(data) : null;
   }
 
   async getShiftReadings(shiftId: string, readingType?: MeterReadingType): Promise<MeterReading[]> {
-    await this.delay(100);
-    let result = this.readings.filter((r) => r.shiftId === shiftId);
-    if (readingType) {
-      result = result.filter((r) => r.readingType === readingType);
-    }
-    return JSON.parse(JSON.stringify(result));
+    let query = supabase.from("meter_readings").select("*").eq("shift_id", shiftId);
+    if (readingType) query = query.eq("reading_type", readingType);
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    return (data || []).map(toReading);
   }
 
   async saveShiftReadings(data: ShiftMeterReadingsFormData): Promise<MeterReading[]> {
-    await this.delay(200);
-
-    if (!data.stationId || !data.shiftId || !data.readingType) {
-      throw new Error("Station, shift, and reading type are required.");
-    }
-    if (!data.entries || data.entries.length === 0) {
-      throw new Error("No nozzle reading values were provided.");
-    }
-
-    // Validation: no negative values
-    for (const entry of data.entries) {
-      if (typeof entry.readingValue !== "number" || isNaN(entry.readingValue) || entry.readingValue < 0) {
-        throw new Error("Meter readings must be valid positive numbers.");
-      }
-    }
-
     const now = new Date().toISOString();
-    const updatedOrCreated: MeterReading[] = [];
+    const results: MeterReading[] = [];
 
     for (const entry of data.entries) {
-      const existingIndex = this.readings.findIndex(
-        (r) =>
-          r.shiftId === data.shiftId &&
-          r.nozzleId === entry.nozzleId &&
-          r.readingType === data.readingType
-      );
+      const { data: existing } = await supabase.from("meter_readings").select("*")
+        .eq("shift_id", data.shiftId).eq("nozzle_id", entry.nozzleId).eq("reading_type", data.readingType).single();
 
-      if (existingIndex !== -1) {
-        const current = this.readings[existingIndex];
-        if (current.status === "Verified") {
-          throw new Error("Cannot edit a verified meter reading.");
-        }
-        const updated: MeterReading = {
-          ...current,
-          readingValue: entry.readingValue,
-          status: data.status,
-          recordedBy: data.recordedBy,
-          recordedAt: now,
-          notes: entry.notes || current.notes,
-          returnReason: data.status === "Submitted" ? undefined : current.returnReason,
-          updatedAt: now,
-        };
-        this.readings[existingIndex] = updated;
-        updatedOrCreated.push(updated);
+      if (existing) {
+        const { data: updated, error } = await supabase.from("meter_readings")
+          .update({ reading_value: entry.readingValue, status: data.status, recorded_by: data.recordedBy, recorded_at: now, notes: entry.notes ?? existing.notes, return_reason: data.status === "Submitted" ? null : existing.return_reason, updated_at: now })
+          .eq("id", existing.id).select().single();
+        if (error) throw new Error(error.message);
+        results.push(toReading(updated));
       } else {
-        const newReading: MeterReading = {
-          id: `mr-${String(Date.now()).slice(-5)}-${entry.nozzleId}`,
-          stationId: data.stationId,
-          shiftId: data.shiftId,
-          dispenserId: entry.dispenserId,
-          nozzleId: entry.nozzleId,
-          readingType: data.readingType,
-          readingValue: entry.readingValue,
-          recordedAt: now,
-          recordedBy: data.recordedBy,
-          status: data.status,
-          notes: entry.notes,
-          createdAt: now,
-          updatedAt: now,
+        const newRow = {
+          id: `mr-${Date.now()}-${entry.nozzleId}`,
+          station_id: data.stationId, shift_id: data.shiftId,
+          dispenser_id: entry.dispenserId, nozzle_id: entry.nozzleId,
+          reading_type: data.readingType, reading_value: entry.readingValue,
+          recorded_at: now, recorded_by: data.recordedBy, status: data.status,
+          notes: entry.notes ?? null, created_at: now, updated_at: now,
         };
-        this.readings.unshift(newReading);
-        updatedOrCreated.push(newReading);
+        const { data: inserted, error } = await supabase.from("meter_readings").insert(newRow).select().single();
+        if (error) throw new Error(error.message);
+        results.push(toReading(inserted));
       }
     }
-
-    return JSON.parse(JSON.stringify(updatedOrCreated));
+    return results;
   }
 
   async submitShiftReadings(shiftId: string, readingType: MeterReadingType): Promise<MeterReading[]> {
-    await this.delay(150);
-    const matches = this.readings.filter(
-      (r) => r.shiftId === shiftId && r.readingType === readingType
-    );
-
-    if (matches.length === 0) {
-      throw new Error(`No ${readingType.toLowerCase()} readings recorded for this shift.`);
-    }
-
     const now = new Date().toISOString();
-    matches.forEach((r) => {
-      r.status = "Submitted";
-      r.returnReason = undefined;
-      r.updatedAt = now;
-    });
-
-    return JSON.parse(JSON.stringify(matches));
+    const { data, error } = await supabase.from("meter_readings")
+      .update({ status: "Submitted", return_reason: null, updated_at: now })
+      .eq("shift_id", shiftId).eq("reading_type", readingType).select();
+    if (error) throw new Error(error.message);
+    return (data || []).map(toReading);
   }
 
   async beginVerification(shiftId: string, readingType: MeterReadingType): Promise<MeterReading[]> {
-    await this.delay(150);
-    const matches = this.readings.filter(
-      (r) => r.shiftId === shiftId && r.readingType === readingType
-    );
-
-    if (matches.length === 0) {
-      throw new Error(`No readings found for shift.`);
-    }
-
     const now = new Date().toISOString();
-    matches.forEach((r) => {
-      if (r.status === "Submitted") {
-        r.status = "Under Verification";
-        r.updatedAt = now;
-      }
-    });
-
-    return JSON.parse(JSON.stringify(matches));
+    const { data, error } = await supabase.from("meter_readings")
+      .update({ status: "Under Verification", updated_at: now })
+      .eq("shift_id", shiftId).eq("reading_type", readingType).eq("status", "Submitted").select();
+    if (error) throw new Error(error.message);
+    return (data || []).map(toReading);
   }
 
-  async verifyShiftReadings(
-    shiftId: string,
-    readingType: MeterReadingType,
-    verifiedBy: string,
-    notes?: string
-  ): Promise<MeterReading[]> {
-    await this.delay(150);
-    const matches = this.readings.filter(
-      (r) => r.shiftId === shiftId && r.readingType === readingType
-    );
-
-    if (matches.length === 0) {
-      throw new Error(`No readings found for shift.`);
-    }
-
+  async verifyShiftReadings(shiftId: string, readingType: MeterReadingType, verifiedBy: string, notes?: string): Promise<MeterReading[]> {
     const now = new Date().toISOString();
-    matches.forEach((r) => {
-      r.status = "Verified";
-      r.verifiedBy = verifiedBy;
-      r.verifiedAt = now;
-      r.updatedAt = now;
-      if (notes) {
-        r.notes = r.notes ? `${r.notes} | Verified: ${notes}` : `Verified: ${notes}`;
-      }
-    });
-
-    return JSON.parse(JSON.stringify(matches));
+    const { data, error } = await supabase.from("meter_readings")
+      .update({ status: "Verified", verified_by: verifiedBy, verified_at: now, updated_at: now, ...(notes && { notes }) })
+      .eq("shift_id", shiftId).eq("reading_type", readingType).select();
+    if (error) throw new Error(error.message);
+    return (data || []).map(toReading);
   }
 
-  async returnShiftReadings(
-    shiftId: string,
-    readingType: MeterReadingType,
-    reason: string
-  ): Promise<MeterReading[]> {
-    await this.delay(150);
-
-    if (!reason || !reason.trim()) {
-      throw new Error("A reason is required when returning meter readings for revision.");
-    }
-
-    const matches = this.readings.filter(
-      (r) => r.shiftId === shiftId && r.readingType === readingType
-    );
-
-    if (matches.length === 0) {
-      throw new Error(`No readings found for shift.`);
-    }
-
+  async returnShiftReadings(shiftId: string, readingType: MeterReadingType, reason: string): Promise<MeterReading[]> {
     const now = new Date().toISOString();
-    matches.forEach((r) => {
-      r.status = "Returned";
-      r.returnReason = reason.trim();
-      r.updatedAt = now;
-    });
-
-    return JSON.parse(JSON.stringify(matches));
+    const { data, error } = await supabase.from("meter_readings")
+      .update({ status: "Returned", return_reason: reason, updated_at: now })
+      .eq("shift_id", shiftId).eq("reading_type", readingType).select();
+    if (error) throw new Error(error.message);
+    return (data || []).map(toReading);
   }
 
   async getSummary(filter?: MeterReadingFilter): Promise<MeterReadingSummaryMetrics> {
-    await this.delay(50);
-    let list = [...this.readings];
-
-    if (filter?.stationId && filter.stationId !== "ALL") {
-      list = list.filter((r) => r.stationId === filter.stationId);
-    }
-
-    const totalReadings = list.length;
-    const pendingVerification = list.filter(
-      (r) => r.status === "Submitted" || r.status === "Under Verification"
-    ).length;
-    const verified = list.filter((r) => r.status === "Verified").length;
-    const returned = list.filter((r) => r.status === "Returned").length;
-    const openingReadings = list.filter((r) => r.readingType === "OPENING").length;
-    const closingReadings = list.filter((r) => r.readingType === "CLOSING").length;
-
+    let query = supabase.from("meter_readings").select("status, reading_type");
+    if (filter?.stationId && filter.stationId !== "ALL") query = query.eq("station_id", filter.stationId);
+    const { data } = await query;
+    const list = data || [];
     return {
-      totalReadings,
-      pendingVerification,
-      verified,
-      returned,
-      openingReadings,
-      closingReadings,
+      totalReadings: list.length,
+      pendingVerification: list.filter((r) => r.status === "Submitted" || r.status === "Under Verification").length,
+      verified: list.filter((r) => r.status === "Verified").length,
+      returned: list.filter((r) => r.status === "Returned").length,
+      openingReadings: list.filter((r) => r.reading_type === "OPENING").length,
+      closingReadings: list.filter((r) => r.reading_type === "CLOSING").length,
     };
   }
 }
 
-export const meterReadingService: IMeterReadingService = new MockMeterReadingService();
+export const meterReadingService: IMeterReadingService = new SupabaseMeterReadingService();
