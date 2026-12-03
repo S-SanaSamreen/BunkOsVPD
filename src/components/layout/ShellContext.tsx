@@ -8,6 +8,7 @@ import { mockStations } from "@/mocks/stations";
 import { mockNotifications } from "@/mocks/notifications";
 import { SystemNotification } from "@/types/notification";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { stationService } from "@/features/stations/services/stationService";
 
 interface ShellContextType {
   role: UserRole;
@@ -38,9 +39,52 @@ export function ShellProvider({
   children: React.ReactNode;
 }) {
   const auth = useAuth();
-  const [stations] = React.useState<FuelStationSummary[]>(mockStations);
+  const [stations, setStations] = React.useState<FuelStationSummary[]>(mockStations);
   const [selectedStationId, setSelectedStationId] = React.useState<string | null>("stn-01");
   const [isStationLoading, setIsStationLoading] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!auth.isAuthenticated || !auth.user) return;
+    let active = true;
+
+    async function loadStations() {
+      setIsStationLoading(true);
+      try {
+        const fetched = await stationService.getStations();
+        if (!active || !fetched.length) return;
+        const summaries: FuelStationSummary[] = fetched.map((s) => ({
+          id: s.id,
+          name: s.name,
+          code: s.code,
+          location: [s.city, s.state].filter(Boolean).join(", "),
+          dealerId: s.dealerId,
+          dealerName: s.dealerName || "Vikramaditya Rao",
+          status: s.status,
+          dispenserCount: s.dispenserCount ?? 0,
+          nozzleCount: s.nozzleCount ?? 0,
+          tankCount: s.tankCount ?? 0,
+        }));
+        setStations(summaries);
+        const preferredId = auth.user?.stationId;
+        if (preferredId && summaries.some((s) => s.id === preferredId)) {
+          setSelectedStationId(preferredId);
+        } else {
+          setSelectedStationId((prev) =>
+            prev && summaries.some((s) => s.id === prev) ? prev : summaries[0].id
+          );
+        }
+      } catch {
+        // Keep fallback stations if backend is temporarily unreachable
+      } finally {
+        if (active) setIsStationLoading(false);
+      }
+    }
+
+    loadStations();
+    return () => {
+      active = false;
+    };
+  }, [auth.isAuthenticated, auth.user]);
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [notifications, setNotifications] = React.useState<SystemNotification[]>(mockNotifications);

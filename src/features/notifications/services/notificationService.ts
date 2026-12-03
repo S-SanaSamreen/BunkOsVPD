@@ -1,5 +1,5 @@
 import { SystemNotification, NotificationFilter } from "@/types/notification";
-import { mockNotifications } from "@/mocks/notifications";
+import { ApiError, apiFetch } from "@/lib/api/client";
 
 export interface INotificationService {
   getNotifications(filter: NotificationFilter): Promise<SystemNotification[]>;
@@ -9,47 +9,53 @@ export interface INotificationService {
   getNotificationById(notificationId: string): Promise<SystemNotification | null>;
 }
 
-class MockNotificationServiceImpl implements INotificationService {
-  private notifications: SystemNotification[] = [...mockNotifications];
-
+class ApiNotificationService implements INotificationService {
   async getNotifications(filter: NotificationFilter): Promise<SystemNotification[]> {
-    await new Promise(resolve => setTimeout(resolve, 300));
-
-    return this.notifications.filter(n => {
-      if (filter.stationId && filter.stationId !== "ALL" && n.stationId !== filter.stationId) return false;
-      if (filter.status && filter.status !== "ALL" && n.status !== filter.status) return false;
-      if (filter.severity && filter.severity !== "ALL" && n.severity !== filter.severity) return false;
-      return true;
-    }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const params = new URLSearchParams();
+    if (filter.stationId && filter.stationId !== "ALL") params.set("stationId", filter.stationId);
+    if (filter.status && filter.status !== "ALL") params.set("status", filter.status);
+    if (filter.severity && filter.severity !== "ALL") params.set("severity", filter.severity);
+    const qs = params.toString();
+    return apiFetch<SystemNotification[]>(`/notifications${qs ? `?${qs}` : ""}`);
   }
 
   async getUnreadCount(stationId?: string): Promise<number> {
-    await new Promise(resolve => setTimeout(resolve, 100));
-    return this.notifications.filter(n => 
-      n.status === "UNREAD" && (!stationId || stationId === "ALL" || n.stationId === stationId)
-    ).length;
+    const params = new URLSearchParams();
+    if (stationId && stationId !== "ALL") params.set("stationId", stationId);
+    const qs = params.toString();
+    const res = await apiFetch<{ unreadCount: number }>(
+      `/notifications/unread-count${qs ? `?${qs}` : ""}`
+    );
+    return res.unreadCount;
   }
 
   async markAsRead(notificationId: string): Promise<void> {
-    await new Promise(resolve => setTimeout(resolve, 200));
-    this.notifications = this.notifications.map(n => 
-      n.id === notificationId ? { ...n, status: "READ", readAt: new Date().toISOString() } : n
+    await apiFetch<{ success: boolean }>(
+      `/notifications/${encodeURIComponent(notificationId)}/read`,
+      { method: "PATCH" }
     );
   }
 
   async markAllAsRead(stationId?: string): Promise<void> {
-    await new Promise(resolve => setTimeout(resolve, 400));
-    this.notifications = this.notifications.map(n => 
-      (!stationId || stationId === "ALL" || n.stationId === stationId) && n.status === "UNREAD"
-        ? { ...n, status: "READ", readAt: new Date().toISOString() } 
-        : n
+    const params = new URLSearchParams();
+    if (stationId && stationId !== "ALL") params.set("stationId", stationId);
+    const qs = params.toString();
+    await apiFetch<{ success: boolean }>(
+      `/notifications/read-all${qs ? `?${qs}` : ""}`,
+      { method: "PATCH" }
     );
   }
 
   async getNotificationById(notificationId: string): Promise<SystemNotification | null> {
-    await new Promise(resolve => setTimeout(resolve, 100));
-    return this.notifications.find(n => n.id === notificationId) || null;
+    try {
+      return await apiFetch<SystemNotification>(
+        `/notifications/${encodeURIComponent(notificationId)}`
+      );
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) return null;
+      throw err;
+    }
   }
 }
 
-export const MockNotificationService = new MockNotificationServiceImpl();
+export const MockNotificationService = new ApiNotificationService();

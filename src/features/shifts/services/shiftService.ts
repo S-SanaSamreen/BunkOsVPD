@@ -1,6 +1,6 @@
 import { Shift, ShiftFormData, ShiftFilter, ShiftSummaryMetrics } from "@/types/shift";
 
-const API = process.env.NEXT_PUBLIC_API_URL;
+const API = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 
 export interface IShiftService {
   getShifts(filter?: ShiftFilter): Promise<Shift[]>;
