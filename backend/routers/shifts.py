@@ -24,7 +24,7 @@ def get_shifts(
         query = query.eq("shift_date", date)
     if managerId:
         query = query.eq("manager_id", managerId)
-    result = query.order("shift_date", desc=True).execute()
+    result = query.order("created_at", desc=True).execute()
     shifts = result.data or []
     if attendantId:
         def matches_attendant(s):

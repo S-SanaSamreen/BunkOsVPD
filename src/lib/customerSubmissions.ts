@@ -14,9 +14,10 @@ export interface CustomerSubmission {
   status: "new" | "reviewed";
 }
 
-export async function getSubmissions(): Promise<CustomerSubmission[]> {
+export async function getSubmissions(stationId?: string): Promise<CustomerSubmission[]> {
   try {
-    return await apiFetch<CustomerSubmission[]>("/submissions", { cache: "no-store" });
+    const params = stationId ? `?stationId=${encodeURIComponent(stationId)}` : "";
+    return await apiFetch<CustomerSubmission[]>(`/submissions${params}`, { cache: "no-store" });
   } catch {
     return [];
   }
