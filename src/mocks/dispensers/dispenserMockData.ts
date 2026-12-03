@@ -34,6 +34,12 @@ export const MOCK_FUEL_TYPES: FuelTypeRef[] = [
     code: "LPG",
     badgeVariant: "lpg",
   },
+  {
+    id: "ft-power",
+    name: "Power",
+    code: "POWER",
+    badgeVariant: "premium",
+  },
 ];
 
 /**
@@ -42,13 +48,13 @@ export const MOCK_FUEL_TYPES: FuelTypeRef[] = [
  */
 export const mockFuelDispensers: FuelDispenser[] = [
   // ==========================================
-  // STATION 1: Highway Super Fuels (stn-01) - 6 Dispensers, 16 Nozzles
+  // STATION 1: Highway Super Fuels (stn-01) - 1 Dispenser, 4 Nozzles
   // ==========================================
   {
     id: "dsp-01-01",
     stationId: "stn-01",
     dispenserNumber: "D-01",
-    name: "Dispenser 01 (Bay A - 2-Wheeler / 4-Wheeler)",
+    name: "Dispenser 1 (Bay A)",
     makeModel: "Tokheim Quantium 510 MPD",
     operatingStatus: "Open",
     status: "Active",
@@ -89,7 +95,7 @@ export const mockFuelDispensers: FuelDispenser[] = [
         stationId: "stn-01",
         dispenserId: "dsp-01-01",
         nozzleNumber: "N-04",
-        fuelType: MOCK_FUEL_TYPES[0], // MS
+        fuelType: MOCK_FUEL_TYPES[5], // Power
         status: "Active",
         createdAt: "2024-03-15T09:00:00Z",
         updatedAt: "2026-09-28T10:00:00Z",
@@ -98,6 +104,8 @@ export const mockFuelDispensers: FuelDispenser[] = [
     createdAt: "2024-03-15T08:30:00Z",
     updatedAt: "2026-09-28T14:20:00Z",
   },
+  // stn-02 dispensers removed per requirements
+  /*
   {
     id: "dsp-01-02",
     stationId: "stn-01",
@@ -468,4 +476,5 @@ export const mockFuelDispensers: FuelDispenser[] = [
     createdAt: "2024-06-10T10:00:00Z",
     updatedAt: "2026-09-29T09:15:00Z",
   },
+  */
 ];

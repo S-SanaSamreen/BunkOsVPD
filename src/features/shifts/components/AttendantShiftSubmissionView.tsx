@@ -75,6 +75,7 @@ export function AttendantShiftSubmissionView() {
   const [submitNotes, setSubmitNotes] = React.useState("");
   const [saveSuccess, setSaveSuccess] = React.useState(false);
   const [localError, setLocalError] = React.useState<string | null>(null);
+  const [localSubmitted, setLocalSubmitted] = React.useState(false);
 
   const isLoading = historyLoading || readingsLoading || salesLoading;
   const currentShift = selectedShift || activeShift;
@@ -215,6 +216,7 @@ export function AttendantShiftSubmissionView() {
       await submitShift(currentShift.id, submitNotes.trim() || undefined);
       setConfirmOpen(false);
       setSubmitNotes("");
+      setLocalSubmitted(true);
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 5000);
     } catch (e: unknown) {
@@ -292,6 +294,7 @@ export function AttendantShiftSubmissionView() {
   }
 
   const isAlreadySubmitted =
+    localSubmitted ||
     isHistorical ||
     currentShift.status === "Submitted" ||
     currentShift.status === "Under Verification" ||
