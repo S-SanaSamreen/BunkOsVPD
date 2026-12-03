@@ -4,7 +4,7 @@ import {
   DipReadingFilter,
   DipReadingSummaryMetrics,
 } from "@/types/dip-reading";
-import { apiFetch } from "@/lib/api/client";
+import { apiClient, buildQueryString } from "@/lib/api/client";
 
 export interface IDipReadingService {
   getDipReadings(filter?: DipReadingFilter): Promise<DipReading[]>;
@@ -24,32 +24,45 @@ export function estimateDipVolumeLitres(dipLevelCm: number, tankCapacity: number
   return Math.round(tankCapacity * ratio);
 }
 
-export class ApiDipReadingService implements IDipReadingService {
+export class FastAPIDipReadingService implements IDipReadingService {
   async getDipReadings(filter?: DipReadingFilter): Promise<DipReading[]> {
-    const params = new URLSearchParams();
-    if (filter?.stationId && filter.stationId !== "ALL") params.set("stationId", filter.stationId);
-    if (filter?.tankId && filter.tankId !== "ALL") params.set("tankId", filter.tankId);
-    if (filter?.readingType && filter.readingType !== "ALL") params.set("readingType", filter.readingType);
-    if (filter?.varianceStatus && filter.varianceStatus !== "ALL") params.set("varianceStatus", filter.varianceStatus);
-    if (filter?.date) params.set("date", filter.date);
-    if (filter?.search && filter.search.trim()) params.set("search", filter.search.trim());
-    const qs = params.toString();
-    return apiFetch<DipReading[]>(`/dip-readings${qs ? `?${qs}` : ""}`);
+    const stationId =
+      filter?.stationId && filter.stationId !== "ALL" ? filter.stationId : "stn-01";
+    let result = await apiClient.get<DipReading[]>(
+      `/stations/${stationId}/dip-readings${buildQueryString({
+        tankId: filter?.tankId,
+        readingType: filter?.readingType,
+        varianceStatus: filter?.varianceStatus,
+        date: filter?.date,
+      })}`
+    );
+    if (filter?.search && filter.search.trim()) {
+      const q = filter.search.toLowerCase().trim();
+      result = result.filter(
+        (r) =>
+          r.tankNumber.toLowerCase().includes(q) ||
+          r.tankName.toLowerCase().includes(q) ||
+          r.fuelType.name.toLowerCase().includes(q) ||
+          r.fuelType.code.toLowerCase().includes(q) ||
+          (r.recordedByName && r.recordedByName.toLowerCase().includes(q)) ||
+          (r.notes && r.notes.toLowerCase().includes(q))
+      );
+    }
+    return result;
   }
 
   async getSummary(stationId: string, date?: string): Promise<DipReadingSummaryMetrics> {
-    const params = new URLSearchParams({ stationId });
-    if (date) params.set("date", date);
-    return apiFetch<DipReadingSummaryMetrics>(`/dip-readings/summary?${params.toString()}`);
+    return apiClient.get<DipReadingSummaryMetrics>(
+      `/stations/${stationId}/dip-readings/summary${buildQueryString({ date })}`
+    );
   }
 
   async submitBatchDipReadings(data: DailyDipBatchFormData): Promise<DipReading[]> {
-    return apiFetch<DipReading[]>("/dip-readings/batch", {
-      method: "POST",
-      body: JSON.stringify(data),
-    });
+    return apiClient.post<DipReading[]>(
+      `/stations/${data.stationId}/dip-readings/batch`,
+      data
+    );
   }
 }
 
-export { ApiDipReadingService as MockDipReadingService };
-export const dipReadingService: IDipReadingService = new ApiDipReadingService();
+export const dipReadingService: IDipReadingService = new FastAPIDipReadingService();

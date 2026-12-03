@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/api/client";
+import { apiClient, buildQueryString } from "@/lib/api/client";
 
 export type SubmissionType = "complaint" | "feedback";
 
@@ -14,10 +14,13 @@ export interface CustomerSubmission {
   status: "new" | "reviewed";
 }
 
-export async function getSubmissions(stationId?: string): Promise<CustomerSubmission[]> {
+export async function getSubmissions(
+  stationId?: string
+): Promise<CustomerSubmission[]> {
   try {
-    const params = stationId ? `?stationId=${encodeURIComponent(stationId)}` : "";
-    return await apiFetch<CustomerSubmission[]>(`/submissions${params}`, { cache: "no-store" });
+    return await apiClient.get<CustomerSubmission[]>(
+      `/feedback/submissions${buildQueryString({ stationId })}`
+    );
   } catch {
     return [];
   }
@@ -26,15 +29,11 @@ export async function getSubmissions(stationId?: string): Promise<CustomerSubmis
 export async function addSubmission(
   data: Omit<CustomerSubmission, "id" | "submittedAt" | "status">
 ): Promise<CustomerSubmission> {
-  return apiFetch<CustomerSubmission>("/submissions", {
-    method: "POST",
+  return apiClient.post<CustomerSubmission>("/feedback/submissions", data, {
     skipAuth: true,
-    body: JSON.stringify(data),
   });
 }
 
 export async function markReviewed(id: string): Promise<void> {
-  await apiFetch<CustomerSubmission>(`/submissions/${encodeURIComponent(id)}/review`, {
-    method: "PATCH",
-  });
+  await apiClient.patch(`/feedback/submissions/${id}/review`);
 }

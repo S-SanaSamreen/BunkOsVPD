@@ -18,11 +18,10 @@ import { FuelSupplier } from "@/types/supplier";
 import { ManagedUser } from "@/types/user";
 import { UserRole } from "@/types/common";
 import { fuelReceiptService } from "../services/fuelReceiptService";
-import { mockFuelStations } from "@/mocks/stations/stationMockData";
-import { mockFuelTanks } from "@/mocks/tanks/tankMockData";
-import { MOCK_FUEL_TYPES } from "@/mocks/dispensers/dispenserMockData";
-import { mockFuelSuppliers } from "@/mocks/suppliers/supplierMockData";
-import { mockManagedUsers } from "@/mocks/users/userMockData";
+import { stationService } from "@/features/stations/services/stationService";
+import { tankService } from "@/features/tanks/services/tankService";
+import { supplierService } from "@/features/suppliers/services/supplierService";
+import { userService } from "@/features/users/services/userService";
 import { useAuth } from "@/lib/auth/AuthContext";
 
 interface UseFuelReceiptsProps {
@@ -69,25 +68,64 @@ export function useFuelReceipts({ forcedRole }: UseFuelReceiptsProps = {}) {
   const [sortField, setSortField] = React.useState<FuelReceiptSortField>("deliveryDate");
   const [sortDirection, setSortDirection] = React.useState<FuelReceiptSortDirection>("desc");
 
+  const [allStations, setAllStations] = React.useState<FuelStation[]>([]);
+  const [allTanks, setAllTanks] = React.useState<FuelTank[]>([]);
+  const [allSuppliers, setAllSuppliers] = React.useState<FuelSupplier[]>([]);
+  const [allUsers, setAllUsers] = React.useState<ManagedUser[]>([]);
+  const [availableFuelTypes, setAvailableFuelTypes] = React.useState<FuelTypeRef[]>([]);
+
+  React.useEffect(() => {
+    let active = true;
+    const dealerScope = "dealer-01";
+    Promise.all([
+      stationService.getStations(),
+      supplierService.getSuppliers(dealerScope),
+      tankService.getAvailableFuelTypes(),
+      userService.getUsers(dealerScope),
+    ])
+      .then(async ([stationList, supplierList, ftList, userList]) => {
+        if (!active) return;
+        setAllStations(stationList);
+        setAllSuppliers(supplierList);
+        setAvailableFuelTypes(ftList);
+        setAllUsers(userList);
+
+        const scopedStations = isDealer
+          ? stationList
+          : stationList.filter((s) => s.id === userStationId);
+        const tankLists = await Promise.all(
+          scopedStations.map((s) => tankService.getTanks(s.id).catch(() => [] as FuelTank[]))
+        );
+        if (active) {
+          setAllTanks(tankLists.flat());
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [isDealer, userStationId]);
+
   // Lookup data
   const stations: FuelStation[] = React.useMemo(
     () =>
       isDealer
-        ? mockFuelStations
-        : mockFuelStations.filter((s) => s.id === userStationId),
-    [isDealer, userStationId]
+        ? allStations
+        : allStations.filter((s) => s.id === userStationId),
+    [allStations, isDealer, userStationId]
   );
 
   const suppliers: FuelSupplier[] = React.useMemo(
-    () => mockFuelSuppliers.filter((s) => s.status === "Active"),
-    []
+    () => allSuppliers.filter((s) => s.status === "Active"),
+    [allSuppliers]
   );
 
   const tanks: FuelTank[] = React.useMemo(() => {
     const stationFilter = filter.stationId && filter.stationId !== "ALL"
       ? filter.stationId
       : undefined;
-    let filtered = mockFuelTanks.filter(
+    let filtered = allTanks.filter(
       (t) => t.status === "Active" && t.operatingStatus === "Open"
     );
     if (stationFilter) {
@@ -96,37 +134,40 @@ export function useFuelReceipts({ forcedRole }: UseFuelReceiptsProps = {}) {
       filtered = filtered.filter((t) => t.stationId === userStationId);
     }
     return filtered;
-  }, [filter.stationId, isDealer, userStationId]);
+  }, [allTanks, filter.stationId, isDealer, userStationId]);
 
   const fuelTypes: FuelTypeRef[] = React.useMemo(
-    () => MOCK_FUEL_TYPES.filter((ft) => ["ft-ms", "ft-hsd", "ft-xp95"].includes(ft.id)),
-    []
+    () =>
+      availableFuelTypes.length > 0
+        ? availableFuelTypes.filter((ft) => ["ft-ms", "ft-hsd", "ft-xp95"].includes(ft.id))
+        : [],
+    [availableFuelTypes]
   );
 
   // Lookup maps
   const stationMap = React.useMemo(() => {
     const map = new Map<string, FuelStation>();
-    mockFuelStations.forEach((s) => map.set(s.id, s));
+    allStations.forEach((s) => map.set(s.id, s));
     return map;
-  }, []);
+  }, [allStations]);
 
   const tankMap = React.useMemo(() => {
     const map = new Map<string, FuelTank>();
-    mockFuelTanks.forEach((t) => map.set(t.id, t));
+    allTanks.forEach((t) => map.set(t.id, t));
     return map;
-  }, []);
+  }, [allTanks]);
 
   const supplierMap = React.useMemo(() => {
     const map = new Map<string, FuelSupplier>();
-    mockFuelSuppliers.forEach((s) => map.set(s.id, s));
+    allSuppliers.forEach((s) => map.set(s.id, s));
     return map;
-  }, []);
+  }, [allSuppliers]);
 
   const userMap = React.useMemo(() => {
     const map = new Map<string, ManagedUser>();
-    mockManagedUsers.forEach((u) => map.set(u.id, u));
+    allUsers.forEach((u) => map.set(u.id, u));
     return map;
-  }, []);
+  }, [allUsers]);
 
   // Fetch data
   const fetchData = React.useCallback(async () => {
@@ -289,14 +330,14 @@ export function useFuelReceipts({ forcedRole }: UseFuelReceiptsProps = {}) {
   // Tanks scoped to a specific station (for form selection)
   const getTanksForStation = React.useCallback(
     (stationId: string) => {
-      return mockFuelTanks.filter(
+      return allTanks.filter(
         (t) =>
           t.stationId === stationId &&
           t.status === "Active" &&
           t.operatingStatus === "Open"
       );
     },
-    []
+    [allTanks]
   );
 
   return {

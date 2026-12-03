@@ -7,11 +7,8 @@ import {
   MovementFilter,
   InventorySummaryMetrics,
 } from "@/types/inventory";
-import { ApiError, apiFetch } from "@/lib/api/client";
+import { apiClient, buildQueryString } from "@/lib/api/client";
 
-/**
- * Service contract for Fuel Inventory Operations (Module 14).
- */
 export interface IInventoryService {
   getInventory(filter?: InventoryFilter): Promise<FuelInventory[]>;
   getInventoryById(id: string): Promise<FuelInventory | null>;
@@ -35,99 +32,105 @@ export interface IInventoryService {
   ): Promise<InventoryAdjustmentRequest>;
 }
 
-export class ApiInventoryService implements IInventoryService {
+export class FastAPIInventoryService implements IInventoryService {
   async getInventory(filter?: InventoryFilter): Promise<FuelInventory[]> {
-    const params = new URLSearchParams();
-    if (filter?.stationId && filter.stationId !== "ALL") params.set("stationId", filter.stationId);
-    if (filter?.tankId && filter.tankId !== "ALL") params.set("tankId", filter.tankId);
-    if (filter?.fuelTypeId && filter.fuelTypeId !== "ALL") params.set("fuelTypeId", filter.fuelTypeId);
-    if (filter?.stockStatus && filter.stockStatus !== "ALL") params.set("stockStatus", filter.stockStatus);
-    if (filter?.search && filter.search.trim()) params.set("search", filter.search.trim());
-    const qs = params.toString();
-    return apiFetch<FuelInventory[]>(`/inventory${qs ? `?${qs}` : ""}`);
+    let result = await apiClient.get<FuelInventory[]>(
+      `/inventory${buildQueryString({
+        stationId: filter?.stationId,
+        tankId: filter?.tankId,
+        stockStatus: filter?.stockStatus,
+      })}`
+    );
+    if (filter?.fuelTypeId && filter.fuelTypeId !== "ALL") {
+      result = result.filter((inv) => inv.fuelType.id === filter.fuelTypeId);
+    }
+    if (filter?.search && filter.search.trim()) {
+      const q = filter.search.toLowerCase().trim();
+      result = result.filter(
+        (inv) =>
+          inv.fuelType.name.toLowerCase().includes(q) ||
+          inv.fuelType.code.toLowerCase().includes(q) ||
+          inv.tankId.toLowerCase().includes(q)
+      );
+    }
+    return result;
   }
 
   async getInventoryById(id: string): Promise<FuelInventory | null> {
-    try {
-      return await apiFetch<FuelInventory>(`/inventory/${encodeURIComponent(id)}`);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) return null;
-      throw err;
-    }
+    const list = await this.getInventory();
+    return list.find((inv) => inv.id === id) ?? null;
   }
 
   async getInventoryByTank(tankId: string): Promise<FuelInventory | null> {
-    try {
-      return await apiFetch<FuelInventory>(`/inventory/tank/${encodeURIComponent(tankId)}`);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) return null;
-      throw err;
-    }
+    const list = await this.getInventory({ tankId });
+    return list[0] ?? null;
   }
 
   async getMovements(filter?: MovementFilter): Promise<InventoryMovement[]> {
-    const params = new URLSearchParams();
-    if (filter?.stationId && filter.stationId !== "ALL") params.set("stationId", filter.stationId);
-    if (filter?.tankId && filter.tankId !== "ALL") params.set("tankId", filter.tankId);
-    if (filter?.fuelTypeId && filter.fuelTypeId !== "ALL") params.set("fuelTypeId", filter.fuelTypeId);
-    if (filter?.movementType && filter.movementType !== "ALL") params.set("movementType", filter.movementType);
-    if (filter?.search && filter.search.trim()) params.set("search", filter.search.trim());
-    const qs = params.toString();
-    return apiFetch<InventoryMovement[]>(`/inventory/movements${qs ? `?${qs}` : ""}`);
+    let result = await apiClient.get<InventoryMovement[]>(
+      `/inventory/movements${buildQueryString({
+        stationId: filter?.stationId,
+        tankId: filter?.tankId,
+        movementType: filter?.movementType,
+      })}`
+    );
+    if (filter?.fuelTypeId && filter.fuelTypeId !== "ALL") {
+      result = result.filter((m) => m.fuelType.id === filter.fuelTypeId);
+    }
+    if (filter?.search && filter.search.trim()) {
+      const q = filter.search.toLowerCase().trim();
+      result = result.filter(
+        (m) =>
+          m.fuelType.name.toLowerCase().includes(q) ||
+          m.fuelType.code.toLowerCase().includes(q) ||
+          (m.referenceId && m.referenceId.toLowerCase().includes(q)) ||
+          (m.reason && m.reason.toLowerCase().includes(q)) ||
+          m.tankId.toLowerCase().includes(q)
+      );
+    }
+    return result;
   }
 
   async getAdjustmentRequests(stationId?: string): Promise<InventoryAdjustmentRequest[]> {
-    const params = new URLSearchParams();
-    if (stationId && stationId !== "ALL") params.set("stationId", stationId);
-    const qs = params.toString();
-    return apiFetch<InventoryAdjustmentRequest[]>(`/inventory/adjustments${qs ? `?${qs}` : ""}`);
+    return apiClient.get<InventoryAdjustmentRequest[]>(
+      `/inventory/adjustments${buildQueryString({ stationId })}`
+    );
   }
 
   async getSummary(stationId?: string): Promise<InventorySummaryMetrics> {
-    const params = new URLSearchParams();
-    if (stationId && stationId !== "ALL") params.set("stationId", stationId);
-    const qs = params.toString();
-    return apiFetch<InventorySummaryMetrics>(`/inventory/summary${qs ? `?${qs}` : ""}`);
+    return apiClient.get<InventorySummaryMetrics>(
+      `/inventory/summary${buildQueryString({ stationId })}`
+    );
   }
 
   async submitAdjustment(
     data: InventoryAdjustmentFormData,
-    requestedBy: string
+    _requestedBy: string
   ): Promise<InventoryAdjustmentRequest> {
-    return apiFetch<InventoryAdjustmentRequest>("/inventory/adjustments", {
-      method: "POST",
-      body: JSON.stringify({ ...data, requestedBy }),
-    });
+    return apiClient.post<InventoryAdjustmentRequest>("/inventory/adjustments", data);
   }
 
   async approveAdjustment(
     adjustmentId: string,
-    reviewedBy: string,
+    _reviewedBy: string,
     reviewNotes?: string
   ): Promise<InventoryAdjustmentRequest> {
-    return apiFetch<InventoryAdjustmentRequest>(
-      `/inventory/adjustments/${encodeURIComponent(adjustmentId)}/approve`,
-      {
-        method: "PATCH",
-        body: JSON.stringify({ reviewedBy, reviewNotes }),
-      }
+    return apiClient.post<InventoryAdjustmentRequest>(
+      `/inventory/adjustments/${adjustmentId}/approve`,
+      { reviewNotes }
     );
   }
 
   async rejectAdjustment(
     adjustmentId: string,
-    reviewedBy: string,
+    _reviewedBy: string,
     reviewNotes?: string
   ): Promise<InventoryAdjustmentRequest> {
-    return apiFetch<InventoryAdjustmentRequest>(
-      `/inventory/adjustments/${encodeURIComponent(adjustmentId)}/reject`,
-      {
-        method: "PATCH",
-        body: JSON.stringify({ reviewedBy, reviewNotes }),
-      }
+    return apiClient.post<InventoryAdjustmentRequest>(
+      `/inventory/adjustments/${adjustmentId}/reject`,
+      { reviewNotes }
     );
   }
 }
 
-export { ApiInventoryService as MockInventoryService };
-export const inventoryService = new ApiInventoryService();
+export const inventoryService: IInventoryService = new FastAPIInventoryService();

@@ -8,30 +8,30 @@ import {
 } from "@/types/auth";
 import { UserRole } from "@/types/common";
 import { ROLE_PERMISSIONS } from "@/lib/permissions/permissions";
-import { ROLE_LANDING_ROUTES } from "@/lib/constants/routes";
-import {
-  ApiError,
-  SESSION_STORAGE_KEY,
-  apiFetch,
-  getApiBaseUrl,
-} from "@/lib/api/client";
+import { apiClient, SESSION_STORAGE_KEY } from "@/lib/api/client";
 
 /**
  * Authentication Service Interface
- * Defines standard contract for authentication adapters (Mock, FastAPI, OAuth2).
+ * Defines standard contract for authentication adapters (FastAPI, OAuth2).
  */
 export interface IAuthService {
   login(credentials: LoginRequest): Promise<LoginResponse>;
   logout(): Promise<void>;
   getCurrentSession(): Promise<AuthSession | null>;
   refreshSession(): Promise<AuthSession | null>;
-  requestPasswordReset(request: ForgotPasswordRequest): Promise<ForgotPasswordResponse>;
+  requestPasswordReset(
+    request: ForgotPasswordRequest
+  ): Promise<ForgotPasswordResponse>;
 }
 
 /**
- * Preconfigured seed accounts preserved for quick-fill demo controls in Login UI.
+ * Demo account metadata preserved only for the login page quick-fill helper UI.
+ * Real authentication is enforced by the FastAPI / Supabase Auth backend.
  */
-export const MOCK_AUTH_USERS: Record<string, { password: string; user: AuthUser }> = {
+export const MOCK_AUTH_USERS: Record<
+  string,
+  { password: string; user: AuthUser }
+> = {
   "dealer@highwayfuels.com": {
     password: "password123",
     user: {
@@ -44,7 +44,7 @@ export const MOCK_AUTH_USERS: Record<string, { password: string; user: AuthUser 
       status: "Active",
       stationId: "stn-01",
       stationName: "Highway Super Fuels",
-      assignedStations: ["stn-01", "stn-02"],
+      assignedStations: ["stn-01", "stn-02", "stn-03", "stn-04"],
       permissions: ROLE_PERMISSIONS.DEALER_OWNER,
       createdAt: "2026-01-15T08:00:00Z",
     },
@@ -52,7 +52,7 @@ export const MOCK_AUTH_USERS: Record<string, { password: string; user: AuthUser 
   "manager@highwayfuels.com": {
     password: "password123",
     user: {
-      id: "usr-manager-01",
+      id: "usr-mgr-01",
       fullName: "Rajesh Kumar",
       email: "manager@highwayfuels.com",
       phone: "+91 98480 12345",
@@ -69,7 +69,7 @@ export const MOCK_AUTH_USERS: Record<string, { password: string; user: AuthUser 
   "attendant@highwayfuels.com": {
     password: "password123",
     user: {
-      id: "usr-attendant-01",
+      id: "usr-op-01",
       fullName: "Ramesh Kannan",
       email: "attendant@highwayfuels.com",
       phone: "+91 91234 56789",
@@ -99,16 +99,20 @@ export const MOCK_AUTH_USERS: Record<string, { password: string; user: AuthUser 
   },
 };
 
-function saveSession(session: AuthSession): void {
+function saveSession(session: AuthSession | null): void {
   if (typeof window === "undefined") return;
   try {
-    sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+    if (!session) {
+      sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    } else {
+      sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+    }
   } catch {
-    // Fallback if sessionStorage is disabled
+    // Ignore storage errors
   }
 }
 
-function loadSession(): AuthSession | null {
+function readSession(): AuthSession | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
@@ -118,118 +122,94 @@ function loadSession(): AuthSession | null {
   }
 }
 
-function clearSession(): void {
-  if (typeof window === "undefined") return;
-  try {
-    sessionStorage.removeItem(SESSION_STORAGE_KEY);
-  } catch {
-    // Ignore storage errors
-  }
-}
-
 export class FastAPIAuthService implements IAuthService {
   async login(credentials: LoginRequest): Promise<LoginResponse> {
-    const response = await apiFetch<LoginResponse>("/auth/login", {
-      method: "POST",
-      skipAuth: true,
-      body: JSON.stringify(credentials),
-    });
+    const res = await apiClient.post<LoginResponse>(
+      "/auth/login",
+      credentials,
+      { skipAuth: true }
+    );
 
-    const now = new Date().toISOString();
     const session: AuthSession = {
-      user: response.user,
-      tokens: response.tokens,
+      user: res.user,
+      tokens: res.tokens,
       isAuthenticated: true,
-      createdAt: now,
-      lastActiveAt: now,
+      createdAt: new Date().toISOString(),
+      lastActiveAt: new Date().toISOString(),
     };
     saveSession(session);
-
-    return {
-      ...response,
-      landingRoute: response.landingRoute || ROLE_LANDING_ROUTES[response.user.role] || "/",
-    };
+    return res;
   }
 
   async logout(): Promise<void> {
     try {
-      if (getApiBaseUrl()) {
-        await apiFetch<{ success: boolean }>("/auth/logout", { method: "POST" });
-      }
+      await apiClient.post("/auth/logout");
     } catch {
-      // Clear local session regardless of network errors
+      // Clear local session even if backend token already expired
     } finally {
-      clearSession();
+      saveSession(null);
     }
   }
 
   async getCurrentSession(): Promise<AuthSession | null> {
-    const stored = loadSession();
-    if (!stored || !stored.tokens?.accessToken) {
+    const stored = readSession();
+    if (!stored?.tokens?.accessToken) {
       return null;
     }
 
-    if (!getApiBaseUrl()) {
-      return stored;
-    }
-
     try {
-      const freshUser = await apiFetch<AuthUser>("/auth/me");
-      const updated: AuthSession = {
-        ...stored,
-        user: freshUser,
+      const serverSession = await apiClient.get<AuthSession>("/auth/me");
+      const merged: AuthSession = {
+        ...serverSession,
+        tokens: stored.tokens,
         isAuthenticated: true,
-        lastActiveAt: new Date().toISOString(),
       };
-      saveSession(updated);
-      return updated;
-    } catch (err) {
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-        clearSession();
-        return null;
-      }
-      return stored;
+      saveSession(merged);
+      return merged;
+    } catch {
+      saveSession(null);
+      return null;
     }
   }
 
   async refreshSession(): Promise<AuthSession | null> {
-    const stored = loadSession();
-    if (!stored?.tokens) return null;
+    const stored = readSession();
+    const refreshToken = stored?.tokens?.refreshToken;
+    if (!refreshToken) return null;
 
     try {
-      const res = await apiFetch<LoginResponse>("/auth/refresh", {
-        method: "POST",
-        body: JSON.stringify({ refreshToken: stored.tokens.refreshToken }),
-      });
-      const updated: AuthSession = {
-        user: res.user,
-        tokens: res.tokens,
-        isAuthenticated: true,
-        createdAt: stored.createdAt,
-        lastActiveAt: new Date().toISOString(),
-      };
-      saveSession(updated);
-      return updated;
+      const refreshed = await apiClient.post<AuthSession>(
+        "/auth/refresh",
+        { refreshToken },
+        { skipAuth: true }
+      );
+      saveSession(refreshed);
+      return refreshed;
     } catch {
-      return this.getCurrentSession();
+      saveSession(null);
+      return null;
     }
   }
 
-  async requestPasswordReset(request: ForgotPasswordRequest): Promise<ForgotPasswordResponse> {
-    return apiFetch<ForgotPasswordResponse>("/auth/forgot-password", {
-      method: "POST",
-      skipAuth: true,
-      body: JSON.stringify(request),
-    });
+  async requestPasswordReset(
+    request: ForgotPasswordRequest
+  ): Promise<ForgotPasswordResponse> {
+    return apiClient.post<ForgotPasswordResponse>(
+      "/auth/forgot-password",
+      request,
+      { skipAuth: true }
+    );
   }
 
   getMockUserByRole(role: UserRole): AuthUser {
-    const matched = Object.values(MOCK_AUTH_USERS).find((entry) => entry.user.role === role);
+    const matched = Object.values(MOCK_AUTH_USERS).find(
+      (entry) => entry.user.role === role
+    );
     if (matched) return matched.user;
     return MOCK_AUTH_USERS["dealer@highwayfuels.com"].user;
   }
 }
 
-export { FastAPIAuthService as MockAuthService };
-export const authService: IAuthService & { getMockUserByRole: (role: UserRole) => AuthUser } =
-  new FastAPIAuthService();
+export const authService: IAuthService & {
+  getMockUserByRole: (role: UserRole) => AuthUser;
+} = new FastAPIAuthService();

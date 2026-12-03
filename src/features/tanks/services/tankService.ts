@@ -6,11 +6,8 @@ import {
   FuelTypeRef,
 } from "@/types/tank";
 import { BunkOSStatus } from "@/types/common";
-import { ApiError, apiFetch } from "@/lib/api/client";
+import { apiClient, buildQueryString } from "@/lib/api/client";
 
-/**
- * Service contract for fuel tank configuration operations.
- */
 export interface ITankService {
   getTanks(stationId: string, filter?: TankFilter): Promise<FuelTank[]>;
   getTankById(stationId: string, tankId: string): Promise<FuelTank | null>;
@@ -21,32 +18,24 @@ export interface ITankService {
   getAvailableFuelTypes(): Promise<FuelTypeRef[]>;
 }
 
-export class ApiTankService implements ITankService {
+export class FastAPITankService implements ITankService {
   async getTanks(stationId: string, filter?: TankFilter): Promise<FuelTank[]> {
-    const params = new URLSearchParams({ stationId });
-    if (filter?.status && filter.status !== "ALL") params.set("status", filter.status);
-    if (filter?.fuelTypeId && filter.fuelTypeId !== "ALL") params.set("fuelTypeId", filter.fuelTypeId);
-    if (filter?.search && filter.search.trim()) params.set("search", filter.search.trim());
-    return apiFetch<FuelTank[]>(`/tanks?${params.toString()}`);
+    return apiClient.get<FuelTank[]>(
+      `/stations/${stationId}/tanks${buildQueryString({
+        status: filter?.status,
+        fuelTypeId: filter?.fuelTypeId,
+        search: filter?.search,
+      })}`
+    );
   }
 
   async getTankById(stationId: string, tankId: string): Promise<FuelTank | null> {
-    try {
-      const params = new URLSearchParams({ stationId });
-      return await apiFetch<FuelTank>(`/tanks/${encodeURIComponent(tankId)}?${params.toString()}`);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) {
-        return null;
-      }
-      throw err;
-    }
+    const tanks = await this.getTanks(stationId);
+    return tanks.find((t) => t.id === tankId) || null;
   }
 
   async createTank(stationId: string, data: TankFormData): Promise<FuelTank> {
-    return apiFetch<FuelTank>("/tanks", {
-      method: "POST",
-      body: JSON.stringify({ ...data, stationId }),
-    });
+    return apiClient.post<FuelTank>(`/stations/${stationId}/tanks`, data);
   }
 
   async updateTank(
@@ -54,11 +43,7 @@ export class ApiTankService implements ITankService {
     tankId: string,
     data: TankFormData
   ): Promise<FuelTank> {
-    const params = new URLSearchParams({ stationId });
-    return apiFetch<FuelTank>(`/tanks/${encodeURIComponent(tankId)}?${params.toString()}`, {
-      method: "PUT",
-      body: JSON.stringify({ ...data, stationId }),
-    });
+    return apiClient.put<FuelTank>(`/stations/${stationId}/tanks/${tankId}`, data);
   }
 
   async updateTankStatus(
@@ -66,22 +51,19 @@ export class ApiTankService implements ITankService {
     tankId: string,
     status: BunkOSStatus
   ): Promise<FuelTank> {
-    const params = new URLSearchParams({ stationId });
-    return apiFetch<FuelTank>(`/tanks/${encodeURIComponent(tankId)}/status?${params.toString()}`, {
-      method: "PATCH",
-      body: JSON.stringify({ status }),
-    });
+    return apiClient.patch<FuelTank>(
+      `/stations/${stationId}/tanks/${tankId}/status`,
+      { status }
+    );
   }
 
   async getTankSummary(stationId: string): Promise<TankSummaryMetrics> {
-    const params = new URLSearchParams({ stationId });
-    return apiFetch<TankSummaryMetrics>(`/tanks/summary?${params.toString()}`);
+    return apiClient.get<TankSummaryMetrics>(`/stations/${stationId}/tanks/summary`);
   }
 
   async getAvailableFuelTypes(): Promise<FuelTypeRef[]> {
-    return apiFetch<FuelTypeRef[]>("/tanks/fuel-types");
+    return apiClient.get<FuelTypeRef[]>("/fuel-types");
   }
 }
 
-export { ApiTankService as MockTankService };
-export const tankService: ITankService = new ApiTankService();
+export const tankService: ITankService = new FastAPITankService();

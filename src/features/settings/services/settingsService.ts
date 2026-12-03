@@ -6,7 +6,7 @@ import {
   EditableOrganizationSettings,
   EditableStationSettings,
 } from "@/types/settings";
-import { apiFetch } from "@/lib/api/client";
+import { apiClient } from "@/lib/api/client";
 
 export interface ISettingsService {
   getUserSettings(userId: string): Promise<UserSettings>;
@@ -25,48 +25,39 @@ export interface ISettingsService {
   ): Promise<StationSettings>;
 }
 
-class ApiSettingsService implements ISettingsService {
-  async getUserSettings(userId: string): Promise<UserSettings> {
-    return apiFetch<UserSettings>(`/settings/user/${encodeURIComponent(userId)}`);
+class FastAPISettingsService implements ISettingsService {
+  async getUserSettings(_userId: string): Promise<UserSettings> {
+    return apiClient.get<UserSettings>("/settings/user");
   }
 
-  async updateUserSettings(userId: string, data: EditableUserSettings): Promise<UserSettings> {
-    return apiFetch<UserSettings>(`/settings/user/${encodeURIComponent(userId)}`, {
-      method: "PUT",
-      body: JSON.stringify(data),
-    });
+  async updateUserSettings(
+    _userId: string,
+    data: EditableUserSettings
+  ): Promise<UserSettings> {
+    return apiClient.patch<UserSettings>("/settings/user", data);
   }
 
-  async getOrganizationSettings(dealerId: string): Promise<OrganizationSettings> {
-    return apiFetch<OrganizationSettings>(`/settings/organization/${encodeURIComponent(dealerId)}`);
+  async getOrganizationSettings(_dealerId: string): Promise<OrganizationSettings> {
+    return apiClient.get<OrganizationSettings>("/settings/organization");
   }
 
   async updateOrganizationSettings(
-    dealerId: string,
+    _dealerId: string,
     data: EditableOrganizationSettings
   ): Promise<OrganizationSettings> {
-    return apiFetch<OrganizationSettings>(
-      `/settings/organization/${encodeURIComponent(dealerId)}`,
-      {
-        method: "PUT",
-        body: JSON.stringify(data),
-      }
-    );
+    return apiClient.patch<OrganizationSettings>("/settings/organization", data);
   }
 
   async getStationSettings(stationId: string): Promise<StationSettings> {
-    return apiFetch<StationSettings>(`/settings/station/${encodeURIComponent(stationId)}`);
+    return apiClient.get<StationSettings>(`/settings/station/${stationId}`);
   }
 
   async updateStationSettings(
     stationId: string,
     data: EditableStationSettings
   ): Promise<StationSettings> {
-    return apiFetch<StationSettings>(`/settings/station/${encodeURIComponent(stationId)}`, {
-      method: "PUT",
-      body: JSON.stringify(data),
-    });
+    return apiClient.patch<StationSettings>(`/settings/station/${stationId}`, data);
   }
 }
 
-export const MockSettingsService = new ApiSettingsService();
+export const MockSettingsService: ISettingsService = new FastAPISettingsService();

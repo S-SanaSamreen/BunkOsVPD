@@ -18,10 +18,9 @@ import { FuelTypeRef } from "@/types/dispenser";
 import { ManagedUser } from "@/types/user";
 import { UserRole } from "@/types/common";
 import { inventoryService } from "../services/inventoryService";
-import { mockFuelStations } from "@/mocks/stations/stationMockData";
-import { mockFuelTanks } from "@/mocks/tanks/tankMockData";
-import { MOCK_FUEL_TYPES } from "@/mocks/dispensers/dispenserMockData";
-import { mockManagedUsers } from "@/mocks/users/userMockData";
+import { stationService } from "@/features/stations/services/stationService";
+import { tankService } from "@/features/tanks/services/tankService";
+import { userService } from "@/features/users/services/userService";
 import { useAuth } from "@/lib/auth/AuthContext";
 
 interface UseInventoryProps {
@@ -83,41 +82,77 @@ export function useInventory({ forcedRole }: UseInventoryProps = {}) {
   const [sortDirection, setSortDirection] =
     React.useState<InventorySortDirection>("asc");
 
+  const [allStations, setAllStations] = React.useState<FuelStation[]>([]);
+  const [allTanks, setAllTanks] = React.useState<FuelTank[]>([]);
+  const [availableFuelTypes, setAvailableFuelTypes] = React.useState<FuelTypeRef[]>([]);
+  const [allUsers, setAllUsers] = React.useState<ManagedUser[]>([]);
+
+  React.useEffect(() => {
+    let active = true;
+    const dealerScope = "dealer-01";
+    Promise.all([
+      stationService.getStations(),
+      tankService.getAvailableFuelTypes(),
+      userService.getUsers(dealerScope),
+    ])
+      .then(async ([stationList, ftList, userList]) => {
+        if (!active) return;
+        setAllStations(stationList);
+        setAvailableFuelTypes(ftList);
+        setAllUsers(userList);
+
+        const scopedStations = isDealer
+          ? stationList
+          : stationList.filter((s) => s.id === userStationId);
+        const tankLists = await Promise.all(
+          scopedStations.map((s) => tankService.getTanks(s.id).catch(() => [] as FuelTank[]))
+        );
+        if (active) {
+          setAllTanks(tankLists.flat());
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [isDealer, userStationId]);
+
   // Lookup references
   const stations: FuelStation[] = React.useMemo(() => {
-    if (isDealer) return mockFuelStations;
-    return mockFuelStations.filter((s: FuelStation) => s.id === userStationId);
-  }, [isDealer, userStationId]);
+    if (isDealer) return allStations;
+    return allStations.filter((s: FuelStation) => s.id === userStationId);
+  }, [allStations, isDealer, userStationId]);
 
   const tanks: FuelTank[] = React.useMemo(() => {
     if (filter.stationId && filter.stationId !== "ALL") {
-      return mockFuelTanks.filter((t: FuelTank) => t.stationId === filter.stationId);
+      return allTanks.filter((t: FuelTank) => t.stationId === filter.stationId);
     }
     if (!isDealer) {
-      return mockFuelTanks.filter((t: FuelTank) => t.stationId === userStationId);
+      return allTanks.filter((t: FuelTank) => t.stationId === userStationId);
     }
-    return mockFuelTanks;
-  }, [filter.stationId, isDealer, userStationId]);
+    return allTanks;
+  }, [allTanks, filter.stationId, isDealer, userStationId]);
 
-  const fuelTypes: FuelTypeRef[] = MOCK_FUEL_TYPES;
+  const fuelTypes: FuelTypeRef[] = availableFuelTypes;
 
   const stationMap = React.useMemo(() => {
     const map = new Map<string, FuelStation>();
-    mockFuelStations.forEach((s: FuelStation) => map.set(s.id, s));
+    allStations.forEach((s: FuelStation) => map.set(s.id, s));
     return map;
-  }, []);
+  }, [allStations]);
 
   const tankMap = React.useMemo(() => {
     const map = new Map<string, FuelTank>();
-    mockFuelTanks.forEach((t: FuelTank) => map.set(t.id, t));
+    allTanks.forEach((t: FuelTank) => map.set(t.id, t));
     return map;
-  }, []);
+  }, [allTanks]);
 
   const userMap = React.useMemo(() => {
     const map = new Map<string, ManagedUser>();
-    mockManagedUsers.forEach((u: ManagedUser) => map.set(u.id, u));
+    allUsers.forEach((u: ManagedUser) => map.set(u.id, u));
     return map;
-  }, []);
+  }, [allUsers]);
 
   // Fetch logic
   const fetchData = React.useCallback(async () => {
