@@ -1,9 +1,9 @@
-import { 
-  VarianceManagementItem, 
-  VarianceFilter, 
-  VarianceMetrics 
+import {
+  VarianceManagementItem,
+  VarianceFilter,
+  VarianceMetrics,
 } from "@/types/variance-management";
-import { ReconciliationStatus } from "@/types/audit";
+import { ApiError, apiFetch } from "@/lib/api/client";
 
 export interface IVarianceManagementService {
   getVariances(stationId: string, filters?: VarianceFilter): Promise<VarianceManagementItem[]>;
@@ -14,124 +14,51 @@ export interface IVarianceManagementService {
   getMetrics(stationId: string): Promise<VarianceMetrics>;
 }
 
-// In a real scenario, this would aggregate from the Audit/Reconciliation domain service
-// For orchestration mockup, we return deterministic simulated data.
-class MockVarianceManagementServiceImpl implements IVarianceManagementService {
-  
-  private mockItems: VarianceManagementItem[] = [
-    {
-      id: "var-001",
-      stationId: "st-001",
-      sourceType: "METER_VARIANCE",
-      sourceReferenceId: "mr-002",
-      shiftId: "sh-001",
-      attendantName: "Rajesh Kumar",
-      expectedValue: 1000,
-      actualValue: 995,
-      variance: -5,
-      unit: "L",
-      severity: "LOW",
-      status: "OPEN",
-      detectedAt: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
-    },
-    {
-      id: "var-002",
-      stationId: "st-001",
-      sourceType: "SALES_VARIANCE",
-      sourceReferenceId: "sr-005",
-      shiftId: "sh-002",
-      attendantName: "Suresh",
-      expectedValue: 45500,
-      actualValue: 45000,
-      variance: -500,
-      unit: "INR",
-      severity: "HIGH",
-      status: "UNDER_REVIEW",
-      detectedAt: new Date(Date.now() - 1000 * 60 * 60 * 12).toISOString(),
-      reviewedAt: new Date(Date.now() - 1000 * 60 * 60 * 1).toISOString(),
-    },
-    {
-      id: "var-003",
-      stationId: "st-001",
-      sourceType: "INVENTORY_VARIANCE",
-      sourceReferenceId: "inv-001",
-      expectedValue: 15000,
-      actualValue: 14850,
-      variance: -150,
-      unit: "L",
-      severity: "CRITICAL",
-      status: "OPEN",
-      detectedAt: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(),
-    }
-  ];
-
-  async getVariances(stationId: string, filters?: VarianceFilter): Promise<VarianceManagementItem[]> {
-    await new Promise(resolve => setTimeout(resolve, 300));
-    let items = this.mockItems.filter(i => i.stationId === stationId);
-    
-    if (filters) {
-      if (filters.status && filters.status.length > 0) {
-        items = items.filter(i => filters.status!.includes(i.status));
-      }
-      if (filters.sourceType && filters.sourceType.length > 0) {
-        items = items.filter(i => filters.sourceType!.includes(i.sourceType));
-      }
-      if (filters.severity && filters.severity.length > 0) {
-        items = items.filter(i => filters.severity!.includes(i.severity));
-      }
-    }
-    
-    // Sort by detectedAt desc
-    return items.sort((a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime());
+class ApiVarianceManagementService implements IVarianceManagementService {
+  async getVariances(
+    stationId: string,
+    filters?: VarianceFilter
+  ): Promise<VarianceManagementItem[]> {
+    const params = new URLSearchParams({ stationId });
+    filters?.status?.forEach((s) => params.append("status", s));
+    filters?.sourceType?.forEach((st) => params.append("sourceType", st));
+    filters?.severity?.forEach((sev) => params.append("severity", sev));
+    return apiFetch<VarianceManagementItem[]>(`/variances?${params.toString()}`);
   }
 
   async getVariance(id: string): Promise<VarianceManagementItem | null> {
-    await new Promise(resolve => setTimeout(resolve, 200));
-    return this.mockItems.find(i => i.id === id) || null;
+    try {
+      return await apiFetch<VarianceManagementItem>(`/variances/${encodeURIComponent(id)}`);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) return null;
+      throw err;
+    }
   }
 
   async startReview(id: string): Promise<void> {
-    await new Promise(resolve => setTimeout(resolve, 500));
-    const item = this.mockItems.find(i => i.id === id);
-    if (item && item.status === "OPEN") {
-      item.status = "UNDER_REVIEW";
-      item.reviewedAt = new Date().toISOString();
-    }
+    await apiFetch<VarianceManagementItem>(`/variances/${encodeURIComponent(id)}/review`, {
+      method: "PATCH",
+    });
   }
 
   async resolveVariance(id: string, resolutionNotes: string): Promise<void> {
-    await new Promise(resolve => setTimeout(resolve, 500));
-    const item = this.mockItems.find(i => i.id === id);
-    if (item) {
-      item.status = "RESOLVED";
-      item.resolvedAt = new Date().toISOString();
-      item.resolutionNotes = resolutionNotes;
-    }
+    await apiFetch<VarianceManagementItem>(`/variances/${encodeURIComponent(id)}/resolve`, {
+      method: "PATCH",
+      body: JSON.stringify({ resolutionNotes }),
+    });
   }
 
   async dismissVariance(id: string, reason: string): Promise<void> {
-    await new Promise(resolve => setTimeout(resolve, 500));
-    const item = this.mockItems.find(i => i.id === id);
-    if (item) {
-      item.status = "DISMISSED";
-      item.resolvedAt = new Date().toISOString();
-      item.resolutionNotes = reason;
-    }
+    await apiFetch<VarianceManagementItem>(`/variances/${encodeURIComponent(id)}/dismiss`, {
+      method: "PATCH",
+      body: JSON.stringify({ reason }),
+    });
   }
 
   async getMetrics(stationId: string): Promise<VarianceMetrics> {
-    await new Promise(resolve => setTimeout(resolve, 300));
-    const stationItems = this.mockItems.filter(i => i.stationId === stationId);
-    
-    return {
-      openVariances: stationItems.filter(i => i.status === "OPEN").length,
-      underReview: stationItems.filter(i => i.status === "UNDER_REVIEW").length,
-      resolved: stationItems.filter(i => i.status === "RESOLVED").length,
-      criticalHighSeverity: stationItems.filter(i => i.severity === "CRITICAL" || i.severity === "HIGH").length,
-      meterVariances: stationItems.filter(i => i.sourceType === "METER_VARIANCE").length,
-      inventoryVariances: stationItems.filter(i => i.sourceType === "INVENTORY_VARIANCE").length,
-    };
+    const params = new URLSearchParams({ stationId });
+    return apiFetch<VarianceMetrics>(`/variances/metrics?${params.toString()}`);
   }
 }
 
-export const MockVarianceManagementService = new MockVarianceManagementServiceImpl();
+export const MockVarianceManagementService = new ApiVarianceManagementService();

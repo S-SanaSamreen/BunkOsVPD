@@ -5,11 +5,10 @@ import {
   SupplierSummaryMetrics,
 } from "@/types/supplier";
 import { BunkOSStatus } from "@/types/common";
-import { mockFuelSuppliers } from "@/mocks/suppliers/supplierMockData";
+import { ApiError, apiFetch } from "@/lib/api/client";
 
 /**
  * Service contract for Fuel Supplier / Tanker Vendor configuration operations.
- * Decoupled from direct FastAPI endpoints.
  */
 export interface ISupplierService {
   getSuppliers(dealerId: string, filter?: SupplierFilter): Promise<FuelSupplier[]>;
@@ -21,84 +20,32 @@ export interface ISupplierService {
   getAvailableCities(dealerId: string): Promise<string[]>;
 }
 
-/**
- * In-memory Mock implementation of ISupplierService.
- */
-export class MockSupplierService implements ISupplierService {
-  private suppliers: FuelSupplier[] = JSON.parse(JSON.stringify(mockFuelSuppliers));
-
-  private delay(ms: number = 150): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-  }
-
+export class ApiSupplierService implements ISupplierService {
   async getSuppliers(dealerId: string, filter?: SupplierFilter): Promise<FuelSupplier[]> {
-    await this.delay();
-    let result = this.suppliers.filter((s) => s.dealerId === dealerId);
-
-    if (filter?.status && filter.status !== "ALL") {
-      result = result.filter((s) => s.status === filter.status);
-    }
-
-    if (filter?.city && filter.city !== "ALL") {
-      result = result.filter((s) => s.city.toLowerCase() === filter.city?.toLowerCase());
-    }
-
-    if (filter?.search && filter.search.trim()) {
-      const q = filter.search.toLowerCase().trim();
-      result = result.filter(
-        (s) =>
-          s.name.toLowerCase().includes(q) ||
-          s.code.toLowerCase().includes(q) ||
-          s.contactPerson.toLowerCase().includes(q) ||
-          s.city.toLowerCase().includes(q) ||
-          s.state.toLowerCase().includes(q) ||
-          s.phone.toLowerCase().includes(q) ||
-          s.address.toLowerCase().includes(q) ||
-          s.email?.toLowerCase().includes(q)
-      );
-    }
-
-    return JSON.parse(JSON.stringify(result));
+    const params = new URLSearchParams({ dealerId });
+    if (filter?.status && filter.status !== "ALL") params.set("status", filter.status);
+    if (filter?.city && filter.city !== "ALL") params.set("city", filter.city);
+    if (filter?.search && filter.search.trim()) params.set("search", filter.search.trim());
+    return apiFetch<FuelSupplier[]>(`/suppliers?${params.toString()}`);
   }
 
   async getSupplierById(dealerId: string, supplierId: string): Promise<FuelSupplier | null> {
-    await this.delay(100);
-    const item = this.suppliers.find((s) => s.dealerId === dealerId && s.id === supplierId);
-    return item ? JSON.parse(JSON.stringify(item)) : null;
+    try {
+      const params = new URLSearchParams({ dealerId });
+      return await apiFetch<FuelSupplier>(
+        `/suppliers/${encodeURIComponent(supplierId)}?${params.toString()}`
+      );
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) return null;
+      throw err;
+    }
   }
 
   async createSupplier(dealerId: string, data: SupplierFormData): Promise<FuelSupplier> {
-    await this.delay(200);
-
-    const duplicate = this.suppliers.find(
-      (s) =>
-        s.dealerId === dealerId &&
-        s.code.trim().toLowerCase() === data.code.trim().toLowerCase()
-    );
-    if (duplicate) {
-      throw new Error(`Supplier code "${data.code}" is already in use by another supplier.`);
-    }
-
-    const now = new Date().toISOString();
-    const newSupplier: FuelSupplier = {
-      id: `sup-${String(Date.now()).slice(-4)}`,
-      dealerId,
-      name: data.name.trim(),
-      code: data.code.trim().toUpperCase(),
-      contactPerson: data.contactPerson.trim(),
-      phone: data.phone.trim(),
-      email: data.email?.trim() || undefined,
-      address: data.address.trim(),
-      city: data.city.trim(),
-      state: data.state.trim(),
-      postalCode: data.postalCode.trim(),
-      status: data.status || "Active",
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    this.suppliers.push(newSupplier);
-    return JSON.parse(JSON.stringify(newSupplier));
+    return apiFetch<FuelSupplier>("/suppliers", {
+      method: "POST",
+      body: JSON.stringify({ ...data, dealerId }),
+    });
   }
 
   async updateSupplier(
@@ -106,41 +53,14 @@ export class MockSupplierService implements ISupplierService {
     supplierId: string,
     data: SupplierFormData
   ): Promise<FuelSupplier> {
-    await this.delay(200);
-
-    const index = this.suppliers.findIndex((s) => s.dealerId === dealerId && s.id === supplierId);
-    if (index === -1) {
-      throw new Error(`Supplier with ID "${supplierId}" not found.`);
-    }
-
-    const conflict = this.suppliers.find(
-      (s) =>
-        s.dealerId === dealerId &&
-        s.id !== supplierId &&
-        s.code.trim().toLowerCase() === data.code.trim().toLowerCase()
+    const params = new URLSearchParams({ dealerId });
+    return apiFetch<FuelSupplier>(
+      `/suppliers/${encodeURIComponent(supplierId)}?${params.toString()}`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ ...data, dealerId }),
+      }
     );
-    if (conflict) {
-      throw new Error(`Supplier code "${data.code}" is already used by another supplier.`);
-    }
-
-    const current = this.suppliers[index];
-    const updated: FuelSupplier = {
-      ...current,
-      name: data.name.trim(),
-      code: data.code.trim().toUpperCase(),
-      contactPerson: data.contactPerson.trim(),
-      phone: data.phone.trim(),
-      email: data.email?.trim() || undefined,
-      address: data.address.trim(),
-      city: data.city.trim(),
-      state: data.state.trim(),
-      postalCode: data.postalCode.trim(),
-      status: data.status || current.status,
-      updatedAt: new Date().toISOString(),
-    };
-
-    this.suppliers[index] = updated;
-    return JSON.parse(JSON.stringify(updated));
   }
 
   async updateSupplierStatus(
@@ -148,48 +68,26 @@ export class MockSupplierService implements ISupplierService {
     supplierId: string,
     status: BunkOSStatus
   ): Promise<FuelSupplier> {
-    await this.delay(150);
-
-    const index = this.suppliers.findIndex((s) => s.dealerId === dealerId && s.id === supplierId);
-    if (index === -1) {
-      throw new Error(`Supplier with ID "${supplierId}" not found.`);
-    }
-
-    const current = this.suppliers[index];
-    const updated: FuelSupplier = {
-      ...current,
-      status,
-      updatedAt: new Date().toISOString(),
-    };
-
-    this.suppliers[index] = updated;
-    return JSON.parse(JSON.stringify(updated));
+    const params = new URLSearchParams({ dealerId });
+    return apiFetch<FuelSupplier>(
+      `/suppliers/${encodeURIComponent(supplierId)}/status?${params.toString()}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      }
+    );
   }
 
   async getSupplierSummary(dealerId: string): Promise<SupplierSummaryMetrics> {
-    await this.delay(50);
-    const dealerSuppliers = this.suppliers.filter((s) => s.dealerId === dealerId);
-    const totalSuppliers = dealerSuppliers.length;
-    const activeSuppliers = dealerSuppliers.filter((s) => s.status === "Active").length;
-    const inactiveSuppliers = dealerSuppliers.filter((s) => s.status === "Inactive").length;
-
-    const uniqueCities = new Set(dealerSuppliers.map((s) => s.city));
-    const locationsCoveredCount = uniqueCities.size;
-
-    return {
-      totalSuppliers,
-      activeSuppliers,
-      inactiveSuppliers,
-      locationsCoveredCount,
-    };
+    const params = new URLSearchParams({ dealerId });
+    return apiFetch<SupplierSummaryMetrics>(`/suppliers/summary?${params.toString()}`);
   }
 
   async getAvailableCities(dealerId: string): Promise<string[]> {
-    await this.delay(50);
-    const dealerSuppliers = this.suppliers.filter((s) => s.dealerId === dealerId);
-    const cities = Array.from(new Set(dealerSuppliers.map((s) => s.city))).sort();
-    return cities;
+    const params = new URLSearchParams({ dealerId });
+    return apiFetch<string[]>(`/suppliers/cities?${params.toString()}`);
   }
 }
 
-export const supplierService: ISupplierService = new MockSupplierService();
+export { ApiSupplierService as MockSupplierService };
+export const supplierService: ISupplierService = new ApiSupplierService();
