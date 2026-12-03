@@ -31,9 +31,12 @@ from routers import (
 
 app = FastAPI(title="BunkOS API", version="1.0.0")
 
+# CORS Configuration - Allow all origins for development and production
+# In production, you should restrict this to specific domains
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["*"],  # Allows all origins - fix for CORS policy
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
