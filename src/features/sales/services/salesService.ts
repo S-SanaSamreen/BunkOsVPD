@@ -1,6 +1,6 @@
 import { PaymentReconciliation, PaymentBreakdownItem, SalesFormData, SalesFilter, SalesSummaryMetrics, SaleRecord } from "@/types/sales";
 
-const API = process.env.NEXT_PUBLIC_API_URL;
+const API = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 
 export interface ISalesService {
   getSales(filter?: SalesFilter): Promise<SaleRecord[]>;

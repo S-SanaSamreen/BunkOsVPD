@@ -38,11 +38,12 @@ export function useLubricants(initialFilter?: LubricantFilter) {
     setIsLoading(true);
     setError(null);
     try {
-      const [list, metrics] = await Promise.all([
+      const [list, metrics, catalogItems] = await Promise.all([
         lubricantService.getEntries(filter),
         lubricantService.getSummary(filter),
+        lubricantService.fetchCatalog(),
       ]);
-      setCatalog(lubricantService.getCatalog());
+      setCatalog(catalogItems);
       setEntries(list);
       setSummary(metrics);
     } catch (err: unknown) {
@@ -59,10 +60,11 @@ export function useLubricants(initialFilter?: LubricantFilter) {
     Promise.all([
       lubricantService.getEntries(filter),
       lubricantService.getSummary(filter),
+      lubricantService.fetchCatalog(),
     ])
-      .then(([list, metrics]) => {
+      .then(([list, metrics, catalogItems]) => {
         if (!active) return;
-        setCatalog(lubricantService.getCatalog());
+        setCatalog(catalogItems);
         setEntries(list);
         setSummary(metrics);
         setError(null);

@@ -34,7 +34,7 @@ export function useCredit() {
   const isManager = user?.role === "STATION_MANAGER";
   
   // Scoping
-  const dealerId = "dealer-1"; // Mock dealer ID since it is not on AuthUser
+  const dealerId = "dealer-01";
 
   const fetchData = React.useCallback(async () => {
     if (!dealerId) return;

@@ -25,8 +25,8 @@ export function useCompliance() {
   const isDealer = user?.role === "DEALER_OWNER" || user?.role === "SUPER_ADMIN";
   const isManager = user?.role === "STATION_MANAGER";
 
-  // Mock dealer/station scopes
-  const dealerId = "dealer-1"; // Assuming a single org mock
+  // Organization scope
+  const dealerId = "dealer-01";
   const userStationId = user?.stationId || "stn-01";
   const defaultStationId = isDealer ? "ALL" : userStationId;
 

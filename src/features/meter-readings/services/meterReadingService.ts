@@ -1,6 +1,6 @@
 import { MeterReading, MeterReadingType, ShiftMeterReadingsFormData, MeterReadingFilter, MeterReadingSummaryMetrics } from "@/types/meter-reading";
 
-const API = process.env.NEXT_PUBLIC_API_URL;
+const API = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 
 export interface IMeterReadingService {
   getReadings(filter?: MeterReadingFilter): Promise<MeterReading[]>;

@@ -9,6 +9,12 @@ import {
 import { UserRole } from "@/types/common";
 import { ROLE_PERMISSIONS } from "@/lib/permissions/permissions";
 import { ROLE_LANDING_ROUTES } from "@/lib/constants/routes";
+import {
+  ApiError,
+  SESSION_STORAGE_KEY,
+  apiFetch,
+  getApiBaseUrl,
+} from "@/lib/api/client";
 
 /**
  * Authentication Service Interface
@@ -23,7 +29,7 @@ export interface IAuthService {
 }
 
 /**
- * Preconfigured mock users representing all BunkOS Web Plane and Control Plane roles.
+ * Preconfigured seed accounts preserved for quick-fill demo controls in Login UI.
  */
 export const MOCK_AUTH_USERS: Record<string, { password: string; user: AuthUser }> = {
   "dealer@highwayfuels.com": {
@@ -93,115 +99,128 @@ export const MOCK_AUTH_USERS: Record<string, { password: string; user: AuthUser 
   },
 };
 
-const SESSION_STORAGE_KEY = "bunkos_session_state";
-
-/**
- * Development & Testing Mock Authentication Adapter
- * Simulates async network delay and session retention.
- * Easily replaceable with FastAPIAuthService when backend is ready.
- */
-export class MockAuthService implements IAuthService {
-  private simulateDelay(ms: number = 300): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+function saveSession(session: AuthSession): void {
+  if (typeof window === "undefined") return;
+  try {
+    sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+  } catch {
+    // Fallback if sessionStorage is disabled
   }
+}
 
+function loadSession(): AuthSession | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as AuthSession) : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearSession(): void {
+  if (typeof window === "undefined") return;
+  try {
+    sessionStorage.removeItem(SESSION_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export class FastAPIAuthService implements IAuthService {
   async login(credentials: LoginRequest): Promise<LoginResponse> {
-    await this.simulateDelay(400);
+    const response = await apiFetch<LoginResponse>("/auth/login", {
+      method: "POST",
+      skipAuth: true,
+      body: JSON.stringify(credentials),
+    });
 
-    const identifier = credentials.identifier.toLowerCase().trim();
-    const matched = Object.entries(MOCK_AUTH_USERS).find(
-      ([email]) => email === identifier || email.startsWith(identifier)
-    );
-
-    if (!matched) {
-      throw new Error("Invalid username or password. Please check your credentials.");
-    }
-
-    const [, account] = matched;
-
-    if (credentials.password !== account.password && credentials.password !== "password123") {
-      throw new Error("Invalid username or password. Please check your credentials.");
-    }
-
-    if (account.user.status !== "Active") {
-      throw new Error("Account is currently inactive. Contact your Station Dealer or Administrator.");
-    }
-
+    const now = new Date().toISOString();
     const session: AuthSession = {
-      user: account.user,
-      tokens: {
-        accessToken: `mock_jwt_${account.user.id}_${Date.now()}`,
-        refreshToken: `mock_refresh_${account.user.id}`,
-        tokenType: "Bearer",
-        expiresIn: 3600,
-        expiresAt: new Date(Date.now() + 3600 * 1000).toISOString(),
-      },
+      user: response.user,
+      tokens: response.tokens,
       isAuthenticated: true,
-      createdAt: new Date().toISOString(),
-      lastActiveAt: new Date().toISOString(),
+      createdAt: now,
+      lastActiveAt: now,
     };
-
-    if (typeof window !== "undefined") {
-      try {
-        sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
-      } catch {
-        // Fallback if sessionStorage is disabled
-      }
-    }
+    saveSession(session);
 
     return {
-      user: session.user,
-      tokens: session.tokens,
-      landingRoute: ROLE_LANDING_ROUTES[session.user.role] || "/",
-      message: `Welcome back, ${session.user.fullName}!`,
+      ...response,
+      landingRoute: response.landingRoute || ROLE_LANDING_ROUTES[response.user.role] || "/",
     };
   }
 
   async logout(): Promise<void> {
-    await this.simulateDelay(150);
-    if (typeof window !== "undefined") {
-      try {
-        sessionStorage.removeItem(SESSION_STORAGE_KEY);
-      } catch {
-        // Ignore storage errors
+    try {
+      if (getApiBaseUrl()) {
+        await apiFetch<{ success: boolean }>("/auth/logout", { method: "POST" });
       }
+    } catch {
+      // Clear local session regardless of network errors
+    } finally {
+      clearSession();
     }
   }
 
   async getCurrentSession(): Promise<AuthSession | null> {
-    await this.simulateDelay(100);
-    if (typeof window !== "undefined") {
-      try {
-        const stored = sessionStorage.getItem(SESSION_STORAGE_KEY);
-        if (stored) {
-          return JSON.parse(stored) as AuthSession;
-        }
-      } catch {
-        return null;
-      }
+    const stored = loadSession();
+    if (!stored || !stored.tokens?.accessToken) {
+      return null;
     }
 
-    // No session found in storage -> unauthenticated
-    return null;
+    if (!getApiBaseUrl()) {
+      return stored;
+    }
+
+    try {
+      const freshUser = await apiFetch<AuthUser>("/auth/me");
+      const updated: AuthSession = {
+        ...stored,
+        user: freshUser,
+        isAuthenticated: true,
+        lastActiveAt: new Date().toISOString(),
+      };
+      saveSession(updated);
+      return updated;
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        clearSession();
+        return null;
+      }
+      return stored;
+    }
   }
 
   async refreshSession(): Promise<AuthSession | null> {
-    await this.simulateDelay(200);
-    return this.getCurrentSession();
+    const stored = loadSession();
+    if (!stored?.tokens) return null;
+
+    try {
+      const res = await apiFetch<LoginResponse>("/auth/refresh", {
+        method: "POST",
+        body: JSON.stringify({ refreshToken: stored.tokens.refreshToken }),
+      });
+      const updated: AuthSession = {
+        user: res.user,
+        tokens: res.tokens,
+        isAuthenticated: true,
+        createdAt: stored.createdAt,
+        lastActiveAt: new Date().toISOString(),
+      };
+      saveSession(updated);
+      return updated;
+    } catch {
+      return this.getCurrentSession();
+    }
   }
 
   async requestPasswordReset(request: ForgotPasswordRequest): Promise<ForgotPasswordResponse> {
-    await this.simulateDelay(500);
-    const email = request.email.toLowerCase().trim();
-
-    if (!email || !email.includes("@")) {
-      throw new Error("Please provide a valid email address.");
-    }
-
-    return {
-      success: true,
-      message: `If an active BunkOS account exists for ${email}, a password reset verification link has been sent.`,
-    };
+    return apiFetch<ForgotPasswordResponse>("/auth/forgot-password", {
+      method: "POST",
+      skipAuth: true,
+      body: JSON.stringify(request),
+    });
   }
 
   getMockUserByRole(role: UserRole): AuthUser {
@@ -211,4 +230,6 @@ export class MockAuthService implements IAuthService {
   }
 }
 
-export const authService: IAuthService & { getMockUserByRole: (role: UserRole) => AuthUser } = new MockAuthService();
+export { FastAPIAuthService as MockAuthService };
+export const authService: IAuthService & { getMockUserByRole: (role: UserRole) => AuthUser } =
+  new FastAPIAuthService();

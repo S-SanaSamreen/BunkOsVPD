@@ -1,3 +1,5 @@
+import { apiFetch } from "@/lib/api/client";
+
 export type SubmissionType = "complaint" | "feedback";
 
 export interface CustomerSubmission {
@@ -13,26 +15,25 @@ export interface CustomerSubmission {
 }
 
 export async function getSubmissions(): Promise<CustomerSubmission[]> {
-  const res = await fetch("/api/submissions", { cache: "no-store" });
-  if (!res.ok) return [];
-  return res.json();
+  try {
+    return await apiFetch<CustomerSubmission[]>("/submissions", { cache: "no-store" });
+  } catch {
+    return [];
+  }
 }
 
 export async function addSubmission(
   data: Omit<CustomerSubmission, "id" | "submittedAt" | "status">
 ): Promise<CustomerSubmission> {
-  const res = await fetch("/api/submissions", {
+  return apiFetch<CustomerSubmission>("/submissions", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    skipAuth: true,
     body: JSON.stringify(data),
   });
-  return res.json();
 }
 
 export async function markReviewed(id: string): Promise<void> {
-  await fetch("/api/submissions", {
+  await apiFetch<CustomerSubmission>(`/submissions/${encodeURIComponent(id)}/review`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id }),
   });
 }

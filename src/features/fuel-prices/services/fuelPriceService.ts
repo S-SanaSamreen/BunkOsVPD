@@ -1,7 +1,7 @@
 import { FuelPrice, FuelPriceRevision, FuelPriceUpdateFormData } from "@/types/fuel-price";
 import { MOCK_FUEL_TYPES } from "@/mocks/dispensers/dispenserMockData";
 
-const API = process.env.NEXT_PUBLIC_API_URL;
+const API = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 
 export interface IFuelPriceService {
   getStationFuelPrices(stationId: string): Promise<FuelPrice[]>;
