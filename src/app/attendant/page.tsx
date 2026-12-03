@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { IconifyIcon } from "@iconify/react";
 import { Building2, Clock, Gauge } from "lucide-react";
 
 export default function AttendantRootPage() {
@@ -22,7 +21,7 @@ export default function AttendantRootPage() {
               <Building2
                 className="h-4 w-4"
                 style={{ color: "white" }}
-              /> {/* Using Building2 inline instead of iconify */}
+              /> {/* lucide-react Building2 component */}
               Duty Dashboard
             </span>
           </Link>
@@ -35,7 +34,7 @@ export default function AttendantRootPage() {
               <Clock
                 className="h-4 w-4"
                 style={{ color: "white" }}
-              /> {/* Using Clock inline */}
+              /> {/* lucide-react Clock component */}
               My Shifts
             </span>
           </Link>
@@ -48,7 +47,7 @@ export default function AttendantRootPage() {
               <Gauge
                 className="h-4 w-4"
                 style={{ color: "white" }}
-              /> {/* Using Gauge inline */}
+              /> {/* lucide-react Gauge component */}
               Shift Work
             </span>
           </Link>
