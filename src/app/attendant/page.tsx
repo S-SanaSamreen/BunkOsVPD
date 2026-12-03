@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { IconifyIcon } from "@iconify/react";
+import { Building2, Clock, Gauge } from "lucide-react";
 
 export default function AttendantRootPage() {
   return (
@@ -17,7 +19,10 @@ export default function AttendantRootPage() {
             className="group inline-block rounded-md bg-primary-600 px-6 py-3 text-lg font-medium text-white hover:bg-primary-700 transition-colors"
           >
             <span className="flex items-center justify-center gap-2">
-              <span className="iconify" icon="lucide:layout-dashboard" />
+              <Building2
+                className="h-4 w-4"
+                style={{ color: "white" }}
+              /> {/* Using Building2 inline instead of iconify */}
               Duty Dashboard
             </span>
           </Link>
@@ -27,7 +32,10 @@ export default function AttendantRootPage() {
             className="group inline-block rounded-md bg-secondary-600 px-6 py-3 text-lg font-medium text-white hover:bg-secondary-700 transition-colors"
           >
             <span className="flex items-center justify-center gap-2">
-              <span className="iconify" icon="lucide:clock" />
+              <Clock
+                className="h-4 w-4"
+                style={{ color: "white" }}
+              /> {/* Using Clock inline */}
               My Shifts
             </span>
           </Link>
@@ -37,7 +45,10 @@ export default function AttendantRootPage() {
             className="group inline-block rounded-md bg-accent-600 px-6 py-3 text-lg font-medium text-white hover:bg-accent-700 transition-colors"
           >
             <span className="flex items-center justify-center gap-2">
-              <span className="iconify" icon="lucide:gauge" />
+              <Gauge
+                className="h-4 w-4"
+                style={{ color: "white" }}
+              /> {/* Using Gauge inline */}
               Shift Work
             </span>
           </Link>
