@@ -3,38 +3,57 @@ import {
   OperationalTask,
   OperationalActivity,
 } from "@/types/daily-operations";
-import { apiFetch } from "@/lib/api/client";
+import { apiClient, buildQueryString } from "@/lib/api/client";
 
 export interface IDailyOperationsService {
-  getDailyOperationsSummary(stationId: string, date: string): Promise<DailyOperationsSummary>;
+  getDailyOperationsSummary(
+    stationId: string,
+    date: string
+  ): Promise<DailyOperationsSummary>;
   getOperationalTasks(stationId: string, date: string): Promise<OperationalTask[]>;
-  getOperationalActivity(stationId: string, date: string): Promise<OperationalActivity[]>;
+  getOperationalActivity(
+    stationId: string,
+    date: string
+  ): Promise<OperationalActivity[]>;
 }
 
-class ApiDailyOperationsService implements IDailyOperationsService {
+interface DailyOperationsBundle {
+  summary: DailyOperationsSummary;
+  tasks: OperationalTask[];
+  activities: OperationalActivity[];
+}
+
+class FastAPIDailyOperationsService implements IDailyOperationsService {
+  private fetchBundle(stationId: string, date: string): Promise<DailyOperationsBundle> {
+    return apiClient.get<DailyOperationsBundle>(
+      `/manager/daily-operations${buildQueryString({ stationId, date })}`
+    );
+  }
+
   async getDailyOperationsSummary(
     stationId: string,
     date: string
   ): Promise<DailyOperationsSummary> {
-    const params = new URLSearchParams({ stationId, date });
-    return apiFetch<DailyOperationsSummary>(
-      `/insights/daily-operations/summary?${params.toString()}`
-    );
+    const data = await this.fetchBundle(stationId, date);
+    return data.summary;
   }
 
-  async getOperationalTasks(stationId: string, date: string): Promise<OperationalTask[]> {
-    const params = new URLSearchParams({ stationId, date });
-    return apiFetch<OperationalTask[]>(
-      `/insights/daily-operations/tasks?${params.toString()}`
-    );
+  async getOperationalTasks(
+    stationId: string,
+    date: string
+  ): Promise<OperationalTask[]> {
+    const data = await this.fetchBundle(stationId, date);
+    return data.tasks;
   }
 
-  async getOperationalActivity(stationId: string, date: string): Promise<OperationalActivity[]> {
-    const params = new URLSearchParams({ stationId, date });
-    return apiFetch<OperationalActivity[]>(
-      `/insights/daily-operations/activity?${params.toString()}`
-    );
+  async getOperationalActivity(
+    stationId: string,
+    date: string
+  ): Promise<OperationalActivity[]> {
+    const data = await this.fetchBundle(stationId, date);
+    return data.activities;
   }
 }
 
-export const MockDailyOperationsService = new ApiDailyOperationsService();
+export const MockDailyOperationsService: IDailyOperationsService =
+  new FastAPIDailyOperationsService();

@@ -1,5 +1,5 @@
 import { SystemNotification, NotificationFilter } from "@/types/notification";
-import { ApiError, apiFetch } from "@/lib/api/client";
+import { apiClient, buildQueryString } from "@/lib/api/client";
 
 export interface INotificationService {
   getNotifications(filter: NotificationFilter): Promise<SystemNotification[]>;
@@ -9,53 +9,40 @@ export interface INotificationService {
   getNotificationById(notificationId: string): Promise<SystemNotification | null>;
 }
 
-class ApiNotificationService implements INotificationService {
+class FastAPINotificationService implements INotificationService {
   async getNotifications(filter: NotificationFilter): Promise<SystemNotification[]> {
-    const params = new URLSearchParams();
-    if (filter.stationId && filter.stationId !== "ALL") params.set("stationId", filter.stationId);
-    if (filter.status && filter.status !== "ALL") params.set("status", filter.status);
-    if (filter.severity && filter.severity !== "ALL") params.set("severity", filter.severity);
-    const qs = params.toString();
-    return apiFetch<SystemNotification[]>(`/notifications${qs ? `?${qs}` : ""}`);
+    return apiClient.get<SystemNotification[]>(
+      `/notifications${buildQueryString({
+        stationId: filter.stationId,
+        status: filter.status,
+        severity: filter.severity,
+      })}`
+    );
   }
 
   async getUnreadCount(stationId?: string): Promise<number> {
-    const params = new URLSearchParams();
-    if (stationId && stationId !== "ALL") params.set("stationId", stationId);
-    const qs = params.toString();
-    const res = await apiFetch<{ unreadCount: number }>(
-      `/notifications/unread-count${qs ? `?${qs}` : ""}`
+    const res = await apiClient.get<{ count: number }>(
+      `/notifications/unread-count${buildQueryString({ stationId })}`
     );
-    return res.unreadCount;
+    return res.count;
   }
 
   async markAsRead(notificationId: string): Promise<void> {
-    await apiFetch<{ success: boolean }>(
-      `/notifications/${encodeURIComponent(notificationId)}/read`,
-      { method: "PATCH" }
-    );
+    await apiClient.patch(`/notifications/${notificationId}/read`);
   }
 
   async markAllAsRead(stationId?: string): Promise<void> {
-    const params = new URLSearchParams();
-    if (stationId && stationId !== "ALL") params.set("stationId", stationId);
-    const qs = params.toString();
-    await apiFetch<{ success: boolean }>(
-      `/notifications/read-all${qs ? `?${qs}` : ""}`,
-      { method: "PATCH" }
-    );
+    await apiClient.patch(`/notifications/read-all${buildQueryString({ stationId })}`);
   }
 
   async getNotificationById(notificationId: string): Promise<SystemNotification | null> {
     try {
-      return await apiFetch<SystemNotification>(
-        `/notifications/${encodeURIComponent(notificationId)}`
-      );
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) return null;
-      throw err;
+      return await apiClient.get<SystemNotification>(`/notifications/${notificationId}`);
+    } catch {
+      return null;
     }
   }
 }
 
-export const MockNotificationService = new ApiNotificationService();
+export const MockNotificationService: INotificationService =
+  new FastAPINotificationService();

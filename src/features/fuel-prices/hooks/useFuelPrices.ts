@@ -7,9 +7,10 @@ import {
   FuelPriceUpdateItem,
 } from "@/types/fuel-price";
 import { fuelPriceService } from "../services/fuelPriceService";
+import { tankService } from "@/features/tanks/services/tankService";
+import { FuelTank } from "@/types/tank";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { useShell } from "@/components/layout/ShellContext";
-import { mockFuelTanks } from "@/mocks/tanks/tankMockData";
 
 export function useFuelPrices() {
   const { user } = useAuth();
@@ -19,23 +20,42 @@ export function useFuelPrices() {
 
   const [prices, setPrices] = React.useState<FuelPrice[]>([]);
   const [revisions, setRevisions] = React.useState<FuelPriceRevision[]>([]);
+  const [stationTanks, setStationTanks] = React.useState<FuelTank[]>([]);
   const [fuelTypeFilter, setFuelTypeFilter] = React.useState<string>("ALL");
   const [loading, setLoading] = React.useState(true);
   const [isMutating, setIsMutating] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  // Fuel grades actively configured on tanks at this station
+  React.useEffect(() => {
+    let active = true;
+    tankService
+      .getTanks(stationId, { status: "Active" })
+      .then((list) => {
+        if (active) setStationTanks(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [stationId]);
+
+  // Fuel grades actively configured on tanks or prices at this station
   const stationFuelGrades = React.useMemo(() => {
     const map = new Map<string, FuelPrice["fuelType"]>();
-    mockFuelTanks
+    stationTanks
       .filter((t) => t.stationId === stationId && t.status === "Active")
       .forEach((t) => {
         if (!map.has(t.fuelType.id)) {
           map.set(t.fuelType.id, t.fuelType);
         }
       });
+    prices.forEach((p) => {
+      if (!map.has(p.fuelType.id)) {
+        map.set(p.fuelType.id, p.fuelType);
+      }
+    });
     return Array.from(map.values());
-  }, [stationId]);
+  }, [stationTanks, prices, stationId]);
 
   const fetchData = React.useCallback(async () => {
     setLoading(true);

@@ -6,11 +6,8 @@ import {
   FuelReceiptFilter,
   FuelReceiptSummaryMetrics,
 } from "@/types/fuel-receipt";
-import { ApiError, apiFetch } from "@/lib/api/client";
+import { apiClient, buildQueryString } from "@/lib/api/client";
 
-/**
- * Service contract for Fuel Receipt / Tanker Delivery Operations (Module 15).
- */
 export interface IFuelReceiptService {
   getReceipts(filter?: FuelReceiptFilter): Promise<FuelReceipt[]>;
   getReceiptById(id: string): Promise<FuelReceipt | null>;
@@ -18,87 +15,80 @@ export interface IFuelReceiptService {
   updateReceipt(id: string, data: Partial<FuelReceiptFormData>): Promise<FuelReceipt>;
   submitReceipt(id: string): Promise<FuelReceipt>;
   recordDiscrepancy(id: string, data: FuelReceiptDiscrepancyData): Promise<FuelReceipt>;
-  verifyReceipt(id: string, data: FuelReceiptVerificationData, verifiedBy: string): Promise<FuelReceipt>;
+  verifyReceipt(
+    id: string,
+    data: FuelReceiptVerificationData,
+    verifiedBy: string
+  ): Promise<FuelReceipt>;
   getSummary(stationId?: string): Promise<FuelReceiptSummaryMetrics>;
 }
 
-export class ApiFuelReceiptService implements IFuelReceiptService {
+export class FastAPIFuelReceiptService implements IFuelReceiptService {
   async getReceipts(filter?: FuelReceiptFilter): Promise<FuelReceipt[]> {
-    const params = new URLSearchParams();
-    if (filter?.stationId && filter.stationId !== "ALL") params.set("stationId", filter.stationId);
-    if (filter?.supplierId && filter.supplierId !== "ALL") params.set("supplierId", filter.supplierId);
-    if (filter?.fuelTypeId && filter.fuelTypeId !== "ALL") params.set("fuelTypeId", filter.fuelTypeId);
-    if (filter?.status && filter.status !== "ALL") params.set("status", filter.status);
-    if (filter?.dateFrom) params.set("dateFrom", filter.dateFrom);
-    if (filter?.dateTo) params.set("dateTo", filter.dateTo);
-    if (filter?.search && filter.search.trim()) params.set("search", filter.search.trim());
-    const qs = params.toString();
-    return apiFetch<FuelReceipt[]>(`/fuel-receipts${qs ? `?${qs}` : ""}`);
+    let result = await apiClient.get<FuelReceipt[]>(
+      `/fuel-receipts${buildQueryString({
+        stationId: filter?.stationId,
+        status: filter?.status,
+        search: filter?.search,
+      })}`
+    );
+    if (filter?.supplierId && filter.supplierId !== "ALL") {
+      result = result.filter((r) => r.supplierId === filter.supplierId);
+    }
+    if (filter?.fuelTypeId && filter.fuelTypeId !== "ALL") {
+      result = result.filter((r) => r.fuelType.id === filter.fuelTypeId);
+    }
+    if (filter?.dateFrom) {
+      const from = new Date(filter.dateFrom).getTime();
+      result = result.filter((r) => new Date(r.deliveryDate).getTime() >= from);
+    }
+    if (filter?.dateTo) {
+      const to = new Date(filter.dateTo).getTime();
+      result = result.filter((r) => new Date(r.deliveryDate).getTime() <= to);
+    }
+    return result;
   }
 
   async getReceiptById(id: string): Promise<FuelReceipt | null> {
     try {
-      return await apiFetch<FuelReceipt>(`/fuel-receipts/${encodeURIComponent(id)}`);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) return null;
-      throw err;
+      return await apiClient.get<FuelReceipt>(`/fuel-receipts/${id}`);
+    } catch {
+      return null;
     }
   }
 
-  async createReceipt(
-    data: FuelReceiptFormData,
-    receivedBy: string
-  ): Promise<FuelReceipt> {
-    return apiFetch<FuelReceipt>("/fuel-receipts", {
-      method: "POST",
-      body: JSON.stringify({ ...data, receivedBy }),
-    });
+  async createReceipt(data: FuelReceiptFormData, _receivedBy: string): Promise<FuelReceipt> {
+    return apiClient.post<FuelReceipt>("/fuel-receipts", data);
   }
 
-  async updateReceipt(
-    id: string,
-    data: Partial<FuelReceiptFormData>
-  ): Promise<FuelReceipt> {
-    return apiFetch<FuelReceipt>(`/fuel-receipts/${encodeURIComponent(id)}`, {
-      method: "PUT",
-      body: JSON.stringify(data),
-    });
+  async updateReceipt(id: string, data: Partial<FuelReceiptFormData>): Promise<FuelReceipt> {
+    return apiClient.patch<FuelReceipt>(`/fuel-receipts/${id}`, data);
   }
 
   async submitReceipt(id: string): Promise<FuelReceipt> {
-    return apiFetch<FuelReceipt>(`/fuel-receipts/${encodeURIComponent(id)}/submit`, {
-      method: "PATCH",
-    });
+    return apiClient.post<FuelReceipt>(`/fuel-receipts/${id}/submit`);
   }
 
   async recordDiscrepancy(
     id: string,
     data: FuelReceiptDiscrepancyData
   ): Promise<FuelReceipt> {
-    return apiFetch<FuelReceipt>(`/fuel-receipts/${encodeURIComponent(id)}/discrepancy`, {
-      method: "PATCH",
-      body: JSON.stringify(data),
-    });
+    return apiClient.post<FuelReceipt>(`/fuel-receipts/${id}/discrepancy`, data);
   }
 
   async verifyReceipt(
     id: string,
     data: FuelReceiptVerificationData,
-    verifiedBy: string
+    _verifiedBy: string
   ): Promise<FuelReceipt> {
-    return apiFetch<FuelReceipt>(`/fuel-receipts/${encodeURIComponent(id)}/verify`, {
-      method: "PATCH",
-      body: JSON.stringify({ ...data, verifiedBy }),
-    });
+    return apiClient.post<FuelReceipt>(`/fuel-receipts/${id}/verify`, data);
   }
 
   async getSummary(stationId?: string): Promise<FuelReceiptSummaryMetrics> {
-    const params = new URLSearchParams();
-    if (stationId && stationId !== "ALL") params.set("stationId", stationId);
-    const qs = params.toString();
-    return apiFetch<FuelReceiptSummaryMetrics>(`/fuel-receipts/summary${qs ? `?${qs}` : ""}`);
+    return apiClient.get<FuelReceiptSummaryMetrics>(
+      `/fuel-receipts/summary${buildQueryString({ stationId })}`
+    );
   }
 }
 
-export { ApiFuelReceiptService as MockFuelReceiptService };
-export const fuelReceiptService = new ApiFuelReceiptService();
+export const fuelReceiptService: IFuelReceiptService = new FastAPIFuelReceiptService();

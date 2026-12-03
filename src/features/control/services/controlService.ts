@@ -16,7 +16,7 @@ import {
   PlatformAuditLog,
   PlatformAuditLogFilter,
 } from "@/types/control";
-import { ApiError, apiFetch } from "@/lib/api/client";
+import { apiClient, buildQueryString } from "@/lib/api/client";
 
 export interface ControlDashboardOverview {
   metrics: {
@@ -32,7 +32,11 @@ export interface ControlDashboardOverview {
     openSupportTickets: number;
   };
   growthTrend: Array<{ label: string; value: number }>;
-  subscriptionDistribution: Array<{ label: string; value: number; formattedValue: string }>;
+  subscriptionDistribution: Array<{
+    label: string;
+    value: number;
+    formattedValue: string;
+  }>;
   recentOrganizations: Organization[];
   recentAuditLogs: PlatformAuditLog[];
   recentSupportIssues: SupportIssue[];
@@ -44,139 +48,141 @@ export interface IControlService {
   getOrganizations(filter?: OrganizationFilter): Promise<Organization[]>;
   getOrganizationById(id: string): Promise<Organization | null>;
   createOrganization(data: OrganizationFormData): Promise<Organization>;
-  updateOrganization(id: string, data: Partial<OrganizationFormData>): Promise<Organization>;
+  updateOrganization(
+    id: string,
+    data: Partial<OrganizationFormData>
+  ): Promise<Organization>;
   setOrganizationStatus(id: string, status: OrganizationStatus): Promise<Organization>;
   getStations(filter?: PlatformStationFilter): Promise<PlatformStation[]>;
   getUsers(filter?: PlatformUserFilter): Promise<PlatformUser[]>;
-  setUserStatus(id: string, status: "Active" | "Inactive" | "Suspended"): Promise<PlatformUser>;
+  setUserStatus(
+    id: string,
+    status: "Active" | "Inactive" | "Suspended"
+  ): Promise<PlatformUser>;
   getPlans(): Promise<SubscriptionPlan[]>;
   getSubscriptions(): Promise<OrganizationSubscription[]>;
-  changeOrganizationSubscription(orgId: string, planId: string): Promise<OrganizationSubscription>;
+  changeOrganizationSubscription(
+    orgId: string,
+    planId: string
+  ): Promise<OrganizationSubscription>;
   getFeatures(): Promise<PlatformFeature[]>;
-  updateGlobalFeature(key: string, status: "ENABLED" | "DISABLED" | "BETA"): Promise<PlatformFeature>;
-  toggleOrganizationFeature(orgId: string, featureKey: string, enabled: boolean): Promise<Organization>;
+  updateGlobalFeature(
+    key: string,
+    status: "ENABLED" | "DISABLED" | "BETA"
+  ): Promise<PlatformFeature>;
+  toggleOrganizationFeature(
+    orgId: string,
+    featureKey: string,
+    enabled: boolean
+  ): Promise<Organization>;
   getSupportIssues(filter?: SupportIssueFilter): Promise<SupportIssue[]>;
-  updateSupportIssue(id: string, status: SupportStatus, assignedTo?: string, note?: string): Promise<SupportIssue>;
+  updateSupportIssue(
+    id: string,
+    status: SupportStatus,
+    assignedTo?: string,
+    note?: string
+  ): Promise<SupportIssue>;
   getAuditLogs(filter?: PlatformAuditLogFilter): Promise<PlatformAuditLog[]>;
 }
 
-export class ApiControlService implements IControlService {
+export class FastAPIControlService implements IControlService {
   async getDashboardOverview(): Promise<ControlDashboardOverview> {
-    return apiFetch<ControlDashboardOverview>("/control/overview");
+    return apiClient.get<ControlDashboardOverview>("/control/dashboard");
   }
 
   async getOrganizations(filter?: OrganizationFilter): Promise<Organization[]> {
-    const params = new URLSearchParams();
-    if (filter?.search) params.set("search", filter.search);
-    if (filter?.status && filter.status !== "ALL") params.set("status", filter.status);
-    if (filter?.plan && filter.plan !== "ALL") params.set("plan", filter.plan);
-    const qs = params.toString();
-    return apiFetch<Organization[]>(`/control/organizations${qs ? `?${qs}` : ""}`);
+    return apiClient.get<Organization[]>(
+      `/control/organizations${buildQueryString({
+        search: filter?.search,
+        status: filter?.status,
+        plan: filter?.plan,
+      })}`
+    );
   }
 
   async getOrganizationById(id: string): Promise<Organization | null> {
     try {
-      return await apiFetch<Organization>(`/control/organizations/${encodeURIComponent(id)}`);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) return null;
-      throw err;
+      return await apiClient.get<Organization>(`/control/organizations/${id}`);
+    } catch {
+      return null;
     }
   }
 
   async createOrganization(data: OrganizationFormData): Promise<Organization> {
-    return apiFetch<Organization>("/control/organizations", {
-      method: "POST",
-      body: JSON.stringify(data),
-    });
+    return apiClient.post<Organization>("/control/organizations", data);
   }
 
   async updateOrganization(
     id: string,
     data: Partial<OrganizationFormData>
   ): Promise<Organization> {
-    return apiFetch<Organization>(`/control/organizations/${encodeURIComponent(id)}`, {
-      method: "PUT",
-      body: JSON.stringify(data),
-    });
+    return apiClient.patch<Organization>(`/control/organizations/${id}`, data);
   }
 
   async setOrganizationStatus(
     id: string,
     status: OrganizationStatus
   ): Promise<Organization> {
-    return apiFetch<Organization>(`/control/organizations/${encodeURIComponent(id)}/status`, {
-      method: "PATCH",
-      body: JSON.stringify({ status }),
+    return apiClient.patch<Organization>(`/control/organizations/${id}/status`, {
+      status,
     });
   }
 
   async getStations(filter?: PlatformStationFilter): Promise<PlatformStation[]> {
-    const params = new URLSearchParams();
-    if (filter?.search) params.set("search", filter.search);
-    if (filter?.organizationId && filter.organizationId !== "ALL") {
-      params.set("organizationId", filter.organizationId);
-    }
-    if (filter?.status && filter.status !== "ALL") params.set("status", filter.status);
-    if (filter?.city) params.set("city", filter.city);
-    const qs = params.toString();
-    return apiFetch<PlatformStation[]>(`/control/stations${qs ? `?${qs}` : ""}`);
+    return apiClient.get<PlatformStation[]>(
+      `/control/stations${buildQueryString({
+        search: filter?.search,
+        organizationId: filter?.organizationId,
+        status: filter?.status,
+        city: filter?.city,
+      })}`
+    );
   }
 
   async getUsers(filter?: PlatformUserFilter): Promise<PlatformUser[]> {
-    const params = new URLSearchParams();
-    if (filter?.search) params.set("search", filter.search);
-    if (filter?.organizationId && filter.organizationId !== "ALL") {
-      params.set("organizationId", filter.organizationId);
-    }
-    if (filter?.role && filter.role !== "ALL") params.set("role", filter.role);
-    if (filter?.status && filter.status !== "ALL") params.set("status", filter.status);
-    const qs = params.toString();
-    return apiFetch<PlatformUser[]>(`/control/users${qs ? `?${qs}` : ""}`);
+    return apiClient.get<PlatformUser[]>(
+      `/control/users${buildQueryString({
+        search: filter?.search,
+        organizationId: filter?.organizationId,
+        role: filter?.role,
+        status: filter?.status,
+      })}`
+    );
   }
 
   async setUserStatus(
     id: string,
     status: "Active" | "Inactive" | "Suspended"
   ): Promise<PlatformUser> {
-    return apiFetch<PlatformUser>(`/control/users/${encodeURIComponent(id)}/status`, {
-      method: "PATCH",
-      body: JSON.stringify({ status }),
-    });
+    return apiClient.patch<PlatformUser>(`/control/users/${id}/status`, { status });
   }
 
   async getPlans(): Promise<SubscriptionPlan[]> {
-    return apiFetch<SubscriptionPlan[]>("/control/plans");
+    return apiClient.get<SubscriptionPlan[]>("/control/subscriptions/plans");
   }
 
   async getSubscriptions(): Promise<OrganizationSubscription[]> {
-    return apiFetch<OrganizationSubscription[]>("/control/subscriptions");
+    return apiClient.get<OrganizationSubscription[]>("/control/subscriptions");
   }
 
   async changeOrganizationSubscription(
     orgId: string,
     planId: string
   ): Promise<OrganizationSubscription> {
-    return apiFetch<OrganizationSubscription>(
-      `/control/organizations/${encodeURIComponent(orgId)}/subscription`,
-      {
-        method: "POST",
-        body: JSON.stringify({ planId }),
-      }
-    );
+    return apiClient.patch<OrganizationSubscription>(`/control/subscriptions/${orgId}`, {
+      planId,
+    });
   }
 
   async getFeatures(): Promise<PlatformFeature[]> {
-    return apiFetch<PlatformFeature[]>("/control/features");
+    return apiClient.get<PlatformFeature[]>("/control/features");
   }
 
   async updateGlobalFeature(
     key: string,
     status: "ENABLED" | "DISABLED" | "BETA"
   ): Promise<PlatformFeature> {
-    return apiFetch<PlatformFeature>(`/control/features/${encodeURIComponent(key)}/global`, {
-      method: "PATCH",
-      body: JSON.stringify({ status }),
-    });
+    return apiClient.patch<PlatformFeature>(`/control/features/${key}`, { status });
   }
 
   async toggleOrganizationFeature(
@@ -184,26 +190,22 @@ export class ApiControlService implements IControlService {
     featureKey: string,
     enabled: boolean
   ): Promise<Organization> {
-    return apiFetch<Organization>(
-      `/control/organizations/${encodeURIComponent(orgId)}/features/${encodeURIComponent(featureKey)}`,
-      {
-        method: "PATCH",
-        body: JSON.stringify({ enabled }),
-      }
+    return apiClient.patch<Organization>(
+      `/control/organizations/${orgId}/features/${featureKey}`,
+      { enabled }
     );
   }
 
   async getSupportIssues(filter?: SupportIssueFilter): Promise<SupportIssue[]> {
-    const params = new URLSearchParams();
-    if (filter?.search) params.set("search", filter.search);
-    if (filter?.organizationId && filter.organizationId !== "ALL") {
-      params.set("organizationId", filter.organizationId);
-    }
-    if (filter?.status && filter.status !== "ALL") params.set("status", filter.status);
-    if (filter?.priority && filter.priority !== "ALL") params.set("priority", filter.priority);
-    if (filter?.category && filter.category !== "ALL") params.set("category", filter.category);
-    const qs = params.toString();
-    return apiFetch<SupportIssue[]>(`/control/support${qs ? `?${qs}` : ""}`);
+    return apiClient.get<SupportIssue[]>(
+      `/control/support-issues${buildQueryString({
+        search: filter?.search,
+        organizationId: filter?.organizationId,
+        status: filter?.status,
+        priority: filter?.priority,
+        category: filter?.category,
+      })}`
+    );
   }
 
   async updateSupportIssue(
@@ -212,23 +214,23 @@ export class ApiControlService implements IControlService {
     assignedTo?: string,
     note?: string
   ): Promise<SupportIssue> {
-    return apiFetch<SupportIssue>(`/control/support/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      body: JSON.stringify({ status, assignedTo, note }),
+    return apiClient.patch<SupportIssue>(`/control/support-issues/${id}`, {
+      status,
+      assignedTo,
+      note,
     });
   }
 
   async getAuditLogs(filter?: PlatformAuditLogFilter): Promise<PlatformAuditLog[]> {
-    const params = new URLSearchParams();
-    if (filter?.organizationId && filter.organizationId !== "ALL") {
-      params.set("organizationId", filter.organizationId);
-    }
-    if (filter?.action && filter.action !== "ALL") params.set("action", filter.action);
-    if (filter?.search) params.set("search", filter.search);
-    const qs = params.toString();
-    return apiFetch<PlatformAuditLog[]>(`/control/audit-logs${qs ? `?${qs}` : ""}`);
+    return apiClient.get<PlatformAuditLog[]>(
+      `/control/audit-logs${buildQueryString({
+        search: filter?.search,
+        organizationId: filter?.organizationId,
+        action: filter?.action,
+        result: filter?.result,
+      })}`
+    );
   }
 }
 
-export { ApiControlService as MockControlService };
-export const controlService: IControlService = new ApiControlService();
+export const controlService: IControlService = new FastAPIControlService();

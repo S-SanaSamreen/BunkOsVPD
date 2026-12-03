@@ -9,8 +9,8 @@ import {
   ComplianceSortDirection,
   ComplianceDocumentFormData,
 } from "@/types/compliance";
-import { mockFuelStations } from "@/mocks/stations/stationMockData";
 import { FuelStation } from "@/types/station";
+import { stationService } from "@/features/stations/services/stationService";
 
 export function useCompliance() {
   const { user } = useAuth();
@@ -25,7 +25,6 @@ export function useCompliance() {
   const isDealer = user?.role === "DEALER_OWNER" || user?.role === "SUPER_ADMIN";
   const isManager = user?.role === "STATION_MANAGER";
 
-  // Organization scope
   const dealerId = "dealer-01";
   const userStationId = user?.stationId || "stn-01";
   const defaultStationId = isDealer ? "ALL" : userStationId;
@@ -39,14 +38,28 @@ export function useCompliance() {
 
   const [sortField, setSortField] = React.useState<ComplianceSortField>("uploadedAt");
   const [sortDirection, setSortDirection] = React.useState<ComplianceSortDirection>("desc");
+  const [allStations, setAllStations] = React.useState<FuelStation[]>([]);
+
+  React.useEffect(() => {
+    let active = true;
+    stationService
+      .getStations()
+      .then((list) => {
+        if (active) setAllStations(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Lookup data
   const stations: FuelStation[] = React.useMemo(
     () =>
       isDealer
-        ? mockFuelStations
-        : mockFuelStations.filter((s) => s.id === userStationId),
-    [isDealer, userStationId]
+        ? allStations
+        : allStations.filter((s) => s.id === userStationId),
+    [allStations, isDealer, userStationId]
   );
 
   const fetchData = React.useCallback(async () => {

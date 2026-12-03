@@ -1,6 +1,11 @@
-import { PaymentReconciliation, PaymentBreakdownItem, SalesFormData, SalesFilter, SalesSummaryMetrics, SaleRecord } from "@/types/sales";
-
-const API = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
+import {
+  PaymentReconciliation,
+  SalesFormData,
+  SalesFilter,
+  SalesSummaryMetrics,
+  SaleRecord,
+} from "@/types/sales";
+import { apiClient, buildQueryString } from "@/lib/api/client";
 
 export interface ISalesService {
   getSales(filter?: SalesFilter): Promise<SaleRecord[]>;
@@ -11,85 +16,123 @@ export interface ISalesService {
   saveSalesAndPayment(data: SalesFormData, recordedBy: string): Promise<PaymentReconciliation>;
   submitShiftReconciliation(shiftId: string): Promise<PaymentReconciliation>;
   beginReconciliation(shiftId: string): Promise<PaymentReconciliation>;
-  reconcileShift(shiftId: string, reconciledBy: string, notes?: string): Promise<PaymentReconciliation>;
+  reconcileShift(
+    shiftId: string,
+    reconciledBy: string,
+    notes?: string
+  ): Promise<PaymentReconciliation>;
   returnReconciliation(shiftId: string, reason: string): Promise<PaymentReconciliation>;
   getSummary(filter?: SalesFilter): Promise<SalesSummaryMetrics>;
 }
 
-function toReconciliation(row: Record<string, unknown>): PaymentReconciliation {
-  return {
-    id: row.id as string,
-    stationId: (row.station_id ?? row.stationId) as string,
-    shiftId: (row.shift_id ?? row.shiftId) as string,
-    expectedAmount: Number(row.expected_amount ?? row.expectedAmount),
-    recordedAmount: Number(row.recorded_amount ?? row.recordedAmount),
-    variance: Number(row.variance),
-    paymentBreakdown: ((row.payment_breakdown ?? row.paymentBreakdown) as PaymentBreakdownItem[]) || [],
-    salesRecordIds: ((row.sales_record_ids ?? row.salesRecordIds) as string[]) || [],
-    status: row.status as PaymentReconciliation["status"],
-    recordedBy: (row.recorded_by ?? row.recordedBy) as string,
-    reconciledBy: (row.reconciled_by ?? row.reconciledBy) as string | undefined,
-    reconciledAt: (row.reconciled_at ?? row.reconciledAt) as string | undefined,
-    returnReason: (row.return_reason ?? row.returnReason) as string | undefined,
-    notes: row.notes as string | undefined,
-    createdAt: (row.created_at ?? row.createdAt) as string,
-    updatedAt: (row.updated_at ?? row.updatedAt) as string,
-  };
-}
+export class FastAPISalesService implements ISalesService {
+  async getSales(filter?: SalesFilter): Promise<SaleRecord[]> {
+    let rows = await apiClient.get<SaleRecord[]>(
+      `/sales${buildQueryString({
+        stationId: filter?.stationId,
+        shiftId: filter?.shiftId,
+        status: filter?.status,
+      })}`
+    );
+    if (filter?.paymentMethod && filter.paymentMethod !== "ALL") {
+      rows = rows.filter((s) => s.paymentMethod === filter.paymentMethod);
+    }
+    if (filter?.date) {
+      rows = rows.filter((s) => s.recordedAt.startsWith(filter.date!));
+    }
+    if (filter?.search && filter.search.trim()) {
+      const q = filter.search.toLowerCase().trim();
+      rows = rows.filter(
+        (s) =>
+          s.shiftId.toLowerCase().includes(q) ||
+          s.fuelType.name.toLowerCase().includes(q) ||
+          s.paymentMethod.toLowerCase().includes(q)
+      );
+    }
+    return rows;
+  }
 
-async function api(path: string, options?: RequestInit) {
-  const res = await fetch(`${API}${path}`, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
-  if (!res.ok) throw new Error(`API error: ${res.status}`);
-  return res.json();
-}
+  async getSaleById(id: string): Promise<SaleRecord | null> {
+    try {
+      return await apiClient.get<SaleRecord>(`/sales/${id}`);
+    } catch {
+      return null;
+    }
+  }
 
-class FastAPISalesService implements ISalesService {
-  async getSales(): Promise<SaleRecord[]> { return []; }
-  async getSaleById(): Promise<SaleRecord | null> { return null; }
-  async getShiftSales(): Promise<SaleRecord[]> { return []; }
+  async getShiftSales(shiftId: string): Promise<SaleRecord[]> {
+    return this.getSales({ shiftId });
+  }
 
   async getReconciliations(filter?: SalesFilter): Promise<PaymentReconciliation[]> {
-    const params = new URLSearchParams();
-    if (filter?.stationId && filter.stationId !== "ALL") params.set("stationId", filter.stationId);
-    if (filter?.shiftId && filter.shiftId !== "ALL") params.set("shiftId", filter.shiftId);
-    if (filter?.status && filter.status !== "ALL") params.set("status", filter.status);
-    const data = await api(`/reconciliations?${params}`);
-    return data.map(toReconciliation);
+    let rows = await apiClient.get<PaymentReconciliation[]>(
+      `/payment-reconciliations${buildQueryString({
+        stationId: filter?.stationId,
+        shiftId: filter?.shiftId,
+        status: filter?.status,
+      })}`
+    );
+    if (filter?.date) {
+      rows = rows.filter((r) => r.createdAt.startsWith(filter.date!));
+    }
+    if (filter?.search && filter.search.trim()) {
+      const q = filter.search.toLowerCase().trim();
+      rows = rows.filter(
+        (r) =>
+          r.shiftId.toLowerCase().includes(q) ||
+          (r.notes && r.notes.toLowerCase().includes(q)) ||
+          (r.returnReason && r.returnReason.toLowerCase().includes(q))
+      );
+    }
+    return rows;
   }
 
   async getReconciliationByShift(shiftId: string): Promise<PaymentReconciliation | null> {
-    const data = await api(`/reconciliations/shift/${shiftId}`);
-    return data ? toReconciliation(data) : null;
+    const list = await this.getReconciliations({ shiftId });
+    return list[0] ?? null;
   }
 
-  async saveSalesAndPayment(data: SalesFormData, recordedBy: string): Promise<PaymentReconciliation> {
-    const row = await api("/reconciliations/save", { method: "POST", body: JSON.stringify({ ...data, recordedBy }) });
-    return toReconciliation(row);
+  async saveSalesAndPayment(
+    data: SalesFormData,
+    _recordedBy: string
+  ): Promise<PaymentReconciliation> {
+    return apiClient.put<PaymentReconciliation>("/payment-reconciliations", data);
   }
 
   async submitShiftReconciliation(shiftId: string): Promise<PaymentReconciliation> {
-    return toReconciliation(await api(`/reconciliations/shift/${shiftId}/submit`, { method: "PATCH" }));
+    return apiClient.post<PaymentReconciliation>(
+      `/payment-reconciliations/shifts/${shiftId}/submit`
+    );
   }
 
   async beginReconciliation(shiftId: string): Promise<PaymentReconciliation> {
-    return toReconciliation(await api(`/reconciliations/shift/${shiftId}/begin`, { method: "PATCH" }));
+    return apiClient.post<PaymentReconciliation>(
+      `/payment-reconciliations/shifts/${shiftId}/begin`
+    );
   }
 
-  async reconcileShift(shiftId: string, reconciledBy: string, notes?: string): Promise<PaymentReconciliation> {
-    return toReconciliation(await api(`/reconciliations/shift/${shiftId}/reconcile`, { method: "PATCH", body: JSON.stringify({ reconciledBy, notes }) }));
+  async reconcileShift(
+    shiftId: string,
+    _reconciledBy: string,
+    notes?: string
+  ): Promise<PaymentReconciliation> {
+    return apiClient.post<PaymentReconciliation>(
+      `/payment-reconciliations/shifts/${shiftId}/reconcile`,
+      { notes }
+    );
   }
 
   async returnReconciliation(shiftId: string, reason: string): Promise<PaymentReconciliation> {
-    return toReconciliation(await api(`/reconciliations/shift/${shiftId}/return`, { method: "PATCH", body: JSON.stringify({ reason }) }));
+    return apiClient.post<PaymentReconciliation>(
+      `/payment-reconciliations/shifts/${shiftId}/return`,
+      { reason }
+    );
   }
 
   async getSummary(filter?: SalesFilter): Promise<SalesSummaryMetrics> {
-    const params = new URLSearchParams();
-    if (filter?.stationId && filter.stationId !== "ALL") params.set("stationId", filter.stationId);
-    return api(`/reconciliations/summary?${params}`);
+    return apiClient.get<SalesSummaryMetrics>(
+      `/payment-reconciliations/summary${buildQueryString({ stationId: filter?.stationId })}`
+    );
   }
 }
 

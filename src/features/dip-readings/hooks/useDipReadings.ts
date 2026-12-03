@@ -11,7 +11,7 @@ import { FuelTank } from "@/types/tank";
 import { FuelInventory } from "@/types/inventory";
 import { dipReadingService } from "../services/dipReadingService";
 import { inventoryService } from "@/features/inventory/services/inventoryService";
-import { mockFuelTanks } from "@/mocks/tanks/tankMockData";
+import { tankService } from "@/features/tanks/services/tankService";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { useShell } from "@/components/layout/ShellContext";
 
@@ -24,6 +24,7 @@ export function useDipReadings() {
 
   const [readings, setReadings] = React.useState<DipReading[]>([]);
   const [inventories, setInventories] = React.useState<FuelInventory[]>([]);
+  const [allTanks, setAllTanks] = React.useState<FuelTank[]>([]);
   const [summary, setSummary] = React.useState<DipReadingSummaryMetrics>({
     todayLoggedCount: 0,
     totalTanksCount: 0,
@@ -44,12 +45,22 @@ export function useDipReadings() {
     search: "",
   });
 
+  React.useEffect(() => {
+    let active = true;
+    tankService
+      .getTanks(stationId, { status: "Active" })
+      .then((list) => {
+        if (active) setAllTanks(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [stationId]);
+
   const stationTanks: FuelTank[] = React.useMemo(
-    () =>
-      mockFuelTanks.filter(
-        (t) => t.stationId === stationId && t.status === "Active"
-      ),
-    [stationId]
+    () => allTanks.filter((t) => t.stationId === stationId && t.status === "Active"),
+    [allTanks, stationId]
   );
 
   const effectiveTankId = React.useMemo(() => {

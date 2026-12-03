@@ -4,9 +4,11 @@ import * as React from "react";
 import { meterReadingService } from "@/features/meter-readings/services/meterReadingService";
 import { salesService } from "@/features/sales/services/salesService";
 import { fuelPriceService } from "@/features/fuel-prices/services/fuelPriceService";
-import { mockFuelDispensers } from "@/mocks/dispensers/dispenserMockData";
-import { mockManagedUsers } from "@/mocks/users/userMockData";
+import { dispenserService } from "@/features/dispensers/services/dispenserService";
+import { userService } from "@/features/users/services/userService";
 import { shiftService } from "@/features/shifts/services/shiftService";
+import { FuelDispenser } from "@/types/dispenser";
+import { ManagedUser } from "@/types/user";
 import { MeterReading } from "@/types/meter-reading";
 import { PaymentReconciliation } from "@/types/sales";
 import { Shift } from "@/types/shift";
@@ -51,11 +53,12 @@ async function buildShiftRows(
   allReadings: MeterReading[],
   reconciliations: PaymentReconciliation[],
   allShifts: Shift[],
-  prices: FuelPrice[]
+  prices: FuelPrice[],
+  dispensers: FuelDispenser[],
+  users: ManagedUser[]
 ): Promise<ShiftRow[]> {
   const shifts = allShifts.filter((s) => s.stationId === stationId);
-  const dispensers = mockFuelDispensers.filter((d) => d.stationId === stationId);
-  const userMap = Object.fromEntries(mockManagedUsers.map((u) => [u.id, u.name]));
+  const userMap = Object.fromEntries(users.map((u) => [u.id, u.name]));
 
   return shifts
     .filter((s) => s.status !== "Scheduled" && s.status !== "Cancelled")
@@ -132,8 +135,18 @@ export function ShiftReconciliationView({ stationId = "stn-01" }: { stationId?: 
       salesService.getReconciliations({ stationId }),
       shiftService.getShifts({ stationId }),
       fuelPriceService.getStationFuelPrices(stationId),
-    ]).then(([readings, reconciliations, shifts, prices]) =>
-      buildShiftRows(stationId, readings, reconciliations, shifts, prices).then((built) => {
+      dispenserService.getDispensers(stationId),
+      userService.getUsers("dealer-01", { stationId }),
+    ]).then(([readings, reconciliations, shifts, prices, dispensers, users]) =>
+      buildShiftRows(
+        stationId,
+        readings,
+        reconciliations,
+        shifts,
+        prices,
+        dispensers,
+        users
+      ).then((built) => {
         setRows(built);
         setExpandedShift((prev) => prev ?? built[0]?.shiftId ?? null);
       })

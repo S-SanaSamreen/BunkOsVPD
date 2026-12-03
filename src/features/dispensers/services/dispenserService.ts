@@ -8,11 +8,8 @@ import {
   FuelTypeRef,
 } from "@/types/dispenser";
 import { BunkOSStatus } from "@/types/common";
-import { ApiError, apiFetch } from "@/lib/api/client";
+import { apiClient, buildQueryString } from "@/lib/api/client";
 
-/**
- * Service contract for Dispenser & Nozzle configuration operations.
- */
 export interface IDispenserService {
   getDispensers(stationId: string, filter?: DispenserFilter): Promise<FuelDispenser[]>;
   getDispenserById(stationId: string, dispenserId: string): Promise<FuelDispenser | null>;
@@ -26,33 +23,23 @@ export interface IDispenserService {
   getAvailableFuelTypes(): Promise<FuelTypeRef[]>;
 }
 
-export class ApiDispenserService implements IDispenserService {
+export class FastAPIDispenserService implements IDispenserService {
   async getDispensers(stationId: string, filter?: DispenserFilter): Promise<FuelDispenser[]> {
-    const params = new URLSearchParams({ stationId });
-    if (filter?.status && filter.status !== "ALL") params.set("status", filter.status);
-    if (filter?.search && filter.search.trim()) params.set("search", filter.search.trim());
-    return apiFetch<FuelDispenser[]>(`/dispensers?${params.toString()}`);
+    return apiClient.get<FuelDispenser[]>(
+      `/stations/${stationId}/dispensers${buildQueryString({
+        status: filter?.status,
+        search: filter?.search,
+      })}`
+    );
   }
 
   async getDispenserById(stationId: string, dispenserId: string): Promise<FuelDispenser | null> {
-    try {
-      const params = new URLSearchParams({ stationId });
-      return await apiFetch<FuelDispenser>(
-        `/dispensers/${encodeURIComponent(dispenserId)}?${params.toString()}`
-      );
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) {
-        return null;
-      }
-      throw err;
-    }
+    const items = await this.getDispensers(stationId);
+    return items.find((d) => d.id === dispenserId) || null;
   }
 
   async createDispenser(stationId: string, data: DispenserFormData): Promise<FuelDispenser> {
-    return apiFetch<FuelDispenser>("/dispensers", {
-      method: "POST",
-      body: JSON.stringify({ ...data, stationId }),
-    });
+    return apiClient.post<FuelDispenser>(`/stations/${stationId}/dispensers`, data);
   }
 
   async updateDispenser(
@@ -60,13 +47,9 @@ export class ApiDispenserService implements IDispenserService {
     dispenserId: string,
     data: DispenserFormData
   ): Promise<FuelDispenser> {
-    const params = new URLSearchParams({ stationId });
-    return apiFetch<FuelDispenser>(
-      `/dispensers/${encodeURIComponent(dispenserId)}?${params.toString()}`,
-      {
-        method: "PUT",
-        body: JSON.stringify({ ...data, stationId }),
-      }
+    return apiClient.put<FuelDispenser>(
+      `/stations/${stationId}/dispensers/${dispenserId}`,
+      data
     );
   }
 
@@ -75,24 +58,20 @@ export class ApiDispenserService implements IDispenserService {
     dispenserId: string,
     status: BunkOSStatus
   ): Promise<FuelDispenser> {
-    const params = new URLSearchParams({ stationId });
-    return apiFetch<FuelDispenser>(
-      `/dispensers/${encodeURIComponent(dispenserId)}/status?${params.toString()}`,
-      {
-        method: "PATCH",
-        body: JSON.stringify({ status }),
-      }
+    return apiClient.patch<FuelDispenser>(
+      `/stations/${stationId}/dispensers/${dispenserId}/status`,
+      { status }
     );
   }
 
-  async addNozzle(stationId: string, dispenserId: string, data: NozzleFormData): Promise<FuelNozzle> {
-    const params = new URLSearchParams({ stationId });
-    return apiFetch<FuelNozzle>(
-      `/dispensers/${encodeURIComponent(dispenserId)}/nozzles?${params.toString()}`,
-      {
-        method: "POST",
-        body: JSON.stringify({ ...data, stationId }),
-      }
+  async addNozzle(
+    stationId: string,
+    dispenserId: string,
+    data: NozzleFormData
+  ): Promise<FuelNozzle> {
+    return apiClient.post<FuelNozzle>(
+      `/stations/${stationId}/dispensers/${dispenserId}/nozzles`,
+      data
     );
   }
 
@@ -102,13 +81,9 @@ export class ApiDispenserService implements IDispenserService {
     nozzleId: string,
     data: NozzleFormData
   ): Promise<FuelNozzle> {
-    const params = new URLSearchParams({ stationId });
-    return apiFetch<FuelNozzle>(
-      `/dispensers/${encodeURIComponent(dispenserId)}/nozzles/${encodeURIComponent(nozzleId)}?${params.toString()}`,
-      {
-        method: "PUT",
-        body: JSON.stringify({ ...data, stationId }),
-      }
+    return apiClient.put<FuelNozzle>(
+      `/stations/${stationId}/dispensers/${dispenserId}/nozzles/${nozzleId}`,
+      data
     );
   }
 
@@ -118,25 +93,21 @@ export class ApiDispenserService implements IDispenserService {
     nozzleId: string,
     status: BunkOSStatus
   ): Promise<FuelNozzle> {
-    const params = new URLSearchParams({ stationId });
-    return apiFetch<FuelNozzle>(
-      `/dispensers/${encodeURIComponent(dispenserId)}/nozzles/${encodeURIComponent(nozzleId)}/status?${params.toString()}`,
-      {
-        method: "PATCH",
-        body: JSON.stringify({ status }),
-      }
+    return apiClient.patch<FuelNozzle>(
+      `/stations/${stationId}/dispensers/${dispenserId}/nozzles/${nozzleId}/status`,
+      { status }
     );
   }
 
   async getDispenserSummary(stationId: string): Promise<DispenserSummaryMetrics> {
-    const params = new URLSearchParams({ stationId });
-    return apiFetch<DispenserSummaryMetrics>(`/dispensers/summary?${params.toString()}`);
+    return apiClient.get<DispenserSummaryMetrics>(
+      `/stations/${stationId}/dispensers/summary`
+    );
   }
 
   async getAvailableFuelTypes(): Promise<FuelTypeRef[]> {
-    return apiFetch<FuelTypeRef[]>("/dispensers/fuel-types");
+    return apiClient.get<FuelTypeRef[]>("/fuel-types");
   }
 }
 
-export { ApiDispenserService as MockDispenserService };
-export const dispenserService: IDispenserService = new ApiDispenserService();
+export const dispenserService: IDispenserService = new FastAPIDispenserService();

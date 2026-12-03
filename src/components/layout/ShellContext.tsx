@@ -8,7 +8,8 @@ import { mockStations } from "@/mocks/stations";
 import { mockNotifications } from "@/mocks/notifications";
 import { SystemNotification } from "@/types/notification";
 import { useAuth } from "@/lib/auth/AuthContext";
-import { stationService } from "@/features/stations/services/stationService";
+import { apiClient } from "@/lib/api/client";
+import { MockNotificationService } from "@/features/notifications/services/notificationService";
 
 interface ShellContextType {
   role: UserRole;
@@ -39,55 +40,52 @@ export function ShellProvider({
   children: React.ReactNode;
 }) {
   const auth = useAuth();
-  const [stations, setStations] = React.useState<FuelStationSummary[]>(mockStations);
+  const [liveStations, setLiveStations] = React.useState<FuelStationSummary[] | null>(null);
   const [selectedStationId, setSelectedStationId] = React.useState<string | null>("stn-01");
   const [isStationLoading, setIsStationLoading] = React.useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+  const [liveNotifications, setLiveNotifications] = React.useState<SystemNotification[] | null>(null);
+
+  const stations = React.useMemo(
+    () => (auth.isAuthenticated && liveStations && liveStations.length > 0 ? liveStations : mockStations),
+    [auth.isAuthenticated, liveStations]
+  );
+
+  const notifications = React.useMemo(
+    () => (auth.isAuthenticated && liveNotifications ? liveNotifications : mockNotifications),
+    [auth.isAuthenticated, liveNotifications]
+  );
 
   React.useEffect(() => {
-    if (!auth.isAuthenticated || !auth.user) return;
-    let active = true;
-
-    async function loadStations() {
-      setIsStationLoading(true);
-      try {
-        const fetched = await stationService.getStations();
-        if (!active || !fetched.length) return;
-        const summaries: FuelStationSummary[] = fetched.map((s) => ({
-          id: s.id,
-          name: s.name,
-          code: s.code,
-          location: [s.city, s.state].filter(Boolean).join(", "),
-          dealerId: s.dealerId,
-          dealerName: s.dealerName || "Vikramaditya Rao",
-          status: s.status,
-          dispenserCount: s.dispenserCount ?? 0,
-          nozzleCount: s.nozzleCount ?? 0,
-          tankCount: s.tankCount ?? 0,
-        }));
-        setStations(summaries);
-        const preferredId = auth.user?.stationId;
-        if (preferredId && summaries.some((s) => s.id === preferredId)) {
-          setSelectedStationId(preferredId);
-        } else {
-          setSelectedStationId((prev) =>
-            prev && summaries.some((s) => s.id === prev) ? prev : summaries[0].id
-          );
-        }
-      } catch {
-        // Keep fallback stations if backend is temporarily unreachable
-      } finally {
-        if (active) setIsStationLoading(false);
-      }
+    if (!auth.isAuthenticated) {
+      return;
     }
 
-    loadStations();
+    let active = true;
+    Promise.all([
+      apiClient.get<FuelStationSummary[]>("/stations/summary"),
+      MockNotificationService.getNotifications({}),
+    ])
+      .then(([fetchedStations, fetchedNotifications]) => {
+        if (!active) return;
+        if (fetchedStations.length > 0) {
+          setLiveStations(fetchedStations);
+          setSelectedStationId((prev) => {
+            if (prev === null) return null;
+            return fetchedStations.some((s) => s.id === prev) ? prev : fetchedStations[0].id;
+          });
+        }
+        setLiveNotifications(fetchedNotifications);
+      })
+      .catch(() => {
+        // Retain prior shell state if background refresh fails
+      });
+
     return () => {
       active = false;
     };
-  }, [auth.isAuthenticated, auth.user]);
-  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
-  const [notifications, setNotifications] = React.useState<SystemNotification[]>(mockNotifications);
+  }, [auth.isAuthenticated, auth.user?.id]);
 
   const currentStation = React.useMemo(() => {
     if (!selectedStationId) return null;
@@ -111,6 +109,8 @@ export function ShellProvider({
 
   const logout = React.useCallback(async () => {
     setSelectedStationId(null);
+    setLiveStations(null);
+    setLiveNotifications(null);
     await auth.logout();
   }, [auth]);
 
@@ -134,14 +134,27 @@ export function ShellProvider({
   }, []);
 
   const markAllNotificationsAsRead = React.useCallback(() => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, status: "READ" })));
-  }, []);
-
-  const markNotificationAsRead = React.useCallback((id: string) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, status: "READ" } : n))
+    setLiveNotifications((prev) =>
+      (prev ?? mockNotifications).map((n) => ({ ...n, status: "READ" }))
     );
-  }, []);
+    if (auth.isAuthenticated) {
+      MockNotificationService.markAllAsRead().catch(() => {});
+    }
+  }, [auth.isAuthenticated]);
+
+  const markNotificationAsRead = React.useCallback(
+    (id: string) => {
+      setLiveNotifications((prev) =>
+        (prev ?? mockNotifications).map((n) =>
+          n.id === id ? { ...n, status: "READ" } : n
+        )
+      );
+      if (auth.isAuthenticated) {
+        MockNotificationService.markAsRead(id).catch(() => {});
+      }
+    },
+    [auth.isAuthenticated]
+  );
 
   const unreadNotificationCount = React.useMemo(() => {
     return notifications.filter((n) => n.status === "UNREAD").length;

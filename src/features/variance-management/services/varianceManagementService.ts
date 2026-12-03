@@ -3,7 +3,7 @@ import {
   VarianceFilter,
   VarianceMetrics,
 } from "@/types/variance-management";
-import { ApiError, apiFetch } from "@/lib/api/client";
+import { apiClient, buildQueryString } from "@/lib/api/client";
 
 export interface IVarianceManagementService {
   getVariances(stationId: string, filters?: VarianceFilter): Promise<VarianceManagementItem[]>;
@@ -14,51 +14,60 @@ export interface IVarianceManagementService {
   getMetrics(stationId: string): Promise<VarianceMetrics>;
 }
 
-class ApiVarianceManagementService implements IVarianceManagementService {
+class FastAPIVarianceManagementService implements IVarianceManagementService {
   async getVariances(
     stationId: string,
     filters?: VarianceFilter
   ): Promise<VarianceManagementItem[]> {
-    const params = new URLSearchParams({ stationId });
-    filters?.status?.forEach((s) => params.append("status", s));
-    filters?.sourceType?.forEach((st) => params.append("sourceType", st));
-    filters?.severity?.forEach((sev) => params.append("severity", sev));
-    return apiFetch<VarianceManagementItem[]>(`/variances?${params.toString()}`);
+    let items = await apiClient.get<VarianceManagementItem[]>(
+      `/variances${buildQueryString({ stationId })}`
+    );
+    if (filters?.sourceType && filters.sourceType.length > 0) {
+      items = items.filter((v) => filters.sourceType!.includes(v.sourceType));
+    }
+    if (filters?.status && filters.status.length > 0) {
+      items = items.filter((v) => filters.status!.includes(v.status));
+    }
+    if (filters?.severity && filters.severity.length > 0) {
+      items = items.filter((v) => filters.severity!.includes(v.severity));
+    }
+    if (filters?.dateRange) {
+      const start = new Date(filters.dateRange.start).getTime();
+      const end = new Date(filters.dateRange.end).getTime();
+      items = items.filter((v) => {
+        const ts = new Date(v.detectedAt).getTime();
+        return ts >= start && ts <= end;
+      });
+    }
+    return items;
   }
 
   async getVariance(id: string): Promise<VarianceManagementItem | null> {
     try {
-      return await apiFetch<VarianceManagementItem>(`/variances/${encodeURIComponent(id)}`);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) return null;
-      throw err;
+      return await apiClient.get<VarianceManagementItem>(`/variances/${id}`);
+    } catch {
+      return null;
     }
   }
 
   async startReview(id: string): Promise<void> {
-    await apiFetch<VarianceManagementItem>(`/variances/${encodeURIComponent(id)}/review`, {
-      method: "PATCH",
-    });
+    await apiClient.post(`/variances/${id}/start-review`);
   }
 
   async resolveVariance(id: string, resolutionNotes: string): Promise<void> {
-    await apiFetch<VarianceManagementItem>(`/variances/${encodeURIComponent(id)}/resolve`, {
-      method: "PATCH",
-      body: JSON.stringify({ resolutionNotes }),
-    });
+    await apiClient.post(`/variances/${id}/resolve`, { resolutionNotes });
   }
 
   async dismissVariance(id: string, reason: string): Promise<void> {
-    await apiFetch<VarianceManagementItem>(`/variances/${encodeURIComponent(id)}/dismiss`, {
-      method: "PATCH",
-      body: JSON.stringify({ reason }),
-    });
+    await apiClient.post(`/variances/${id}/dismiss`, { reason });
   }
 
   async getMetrics(stationId: string): Promise<VarianceMetrics> {
-    const params = new URLSearchParams({ stationId });
-    return apiFetch<VarianceMetrics>(`/variances/metrics?${params.toString()}`);
+    return apiClient.get<VarianceMetrics>(
+      `/variances/metrics${buildQueryString({ stationId })}`
+    );
   }
 }
 
-export const MockVarianceManagementService = new ApiVarianceManagementService();
+export const MockVarianceManagementService: IVarianceManagementService =
+  new FastAPIVarianceManagementService();

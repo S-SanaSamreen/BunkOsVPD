@@ -5,11 +5,8 @@ import {
   SupplierSummaryMetrics,
 } from "@/types/supplier";
 import { BunkOSStatus } from "@/types/common";
-import { ApiError, apiFetch } from "@/lib/api/client";
+import { apiClient, buildQueryString } from "@/lib/api/client";
 
-/**
- * Service contract for Fuel Supplier / Tanker Vendor configuration operations.
- */
 export interface ISupplierService {
   getSuppliers(dealerId: string, filter?: SupplierFilter): Promise<FuelSupplier[]>;
   getSupplierById(dealerId: string, supplierId: string): Promise<FuelSupplier | null>;
@@ -20,74 +17,57 @@ export interface ISupplierService {
   getAvailableCities(dealerId: string): Promise<string[]>;
 }
 
-export class ApiSupplierService implements ISupplierService {
-  async getSuppliers(dealerId: string, filter?: SupplierFilter): Promise<FuelSupplier[]> {
-    const params = new URLSearchParams({ dealerId });
-    if (filter?.status && filter.status !== "ALL") params.set("status", filter.status);
-    if (filter?.city && filter.city !== "ALL") params.set("city", filter.city);
-    if (filter?.search && filter.search.trim()) params.set("search", filter.search.trim());
-    return apiFetch<FuelSupplier[]>(`/suppliers?${params.toString()}`);
+export class FastAPISupplierService implements ISupplierService {
+  async getSuppliers(_dealerId: string, filter?: SupplierFilter): Promise<FuelSupplier[]> {
+    return apiClient.get<FuelSupplier[]>(
+      `/suppliers${buildQueryString({
+        status: filter?.status,
+        city: filter?.city,
+        search: filter?.search,
+      })}`
+    );
   }
 
   async getSupplierById(dealerId: string, supplierId: string): Promise<FuelSupplier | null> {
-    try {
-      const params = new URLSearchParams({ dealerId });
-      return await apiFetch<FuelSupplier>(
-        `/suppliers/${encodeURIComponent(supplierId)}?${params.toString()}`
-      );
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) return null;
-      throw err;
-    }
+    const items = await this.getSuppliers(dealerId);
+    return items.find((s) => s.id === supplierId) || null;
   }
 
-  async createSupplier(dealerId: string, data: SupplierFormData): Promise<FuelSupplier> {
-    return apiFetch<FuelSupplier>("/suppliers", {
-      method: "POST",
-      body: JSON.stringify({ ...data, dealerId }),
-    });
+  async createSupplier(_dealerId: string, data: SupplierFormData): Promise<FuelSupplier> {
+    return apiClient.post<FuelSupplier>("/suppliers", data);
   }
 
   async updateSupplier(
-    dealerId: string,
+    _dealerId: string,
     supplierId: string,
     data: SupplierFormData
   ): Promise<FuelSupplier> {
-    const params = new URLSearchParams({ dealerId });
-    return apiFetch<FuelSupplier>(
-      `/suppliers/${encodeURIComponent(supplierId)}?${params.toString()}`,
-      {
-        method: "PUT",
-        body: JSON.stringify({ ...data, dealerId }),
-      }
-    );
+    return apiClient.put<FuelSupplier>(`/suppliers/${supplierId}`, data);
   }
 
   async updateSupplierStatus(
-    dealerId: string,
+    _dealerId: string,
     supplierId: string,
     status: BunkOSStatus
   ): Promise<FuelSupplier> {
-    const params = new URLSearchParams({ dealerId });
-    return apiFetch<FuelSupplier>(
-      `/suppliers/${encodeURIComponent(supplierId)}/status?${params.toString()}`,
-      {
-        method: "PATCH",
-        body: JSON.stringify({ status }),
-      }
-    );
+    return apiClient.patch<FuelSupplier>(`/suppliers/${supplierId}/status`, { status });
   }
 
-  async getSupplierSummary(dealerId: string): Promise<SupplierSummaryMetrics> {
-    const params = new URLSearchParams({ dealerId });
-    return apiFetch<SupplierSummaryMetrics>(`/suppliers/summary?${params.toString()}`);
+  async getSupplierSummary(_dealerId: string): Promise<SupplierSummaryMetrics> {
+    const res = await apiClient.get<{
+      metrics: SupplierSummaryMetrics;
+      cities: string[];
+    }>("/suppliers/summary");
+    return res.metrics;
   }
 
-  async getAvailableCities(dealerId: string): Promise<string[]> {
-    const params = new URLSearchParams({ dealerId });
-    return apiFetch<string[]>(`/suppliers/cities?${params.toString()}`);
+  async getAvailableCities(_dealerId: string): Promise<string[]> {
+    const res = await apiClient.get<{
+      metrics: SupplierSummaryMetrics;
+      cities: string[];
+    }>("/suppliers/summary");
+    return res.cities;
   }
 }
 
-export { ApiSupplierService as MockSupplierService };
-export const supplierService: ISupplierService = new ApiSupplierService();
+export const supplierService: ISupplierService = new FastAPISupplierService();

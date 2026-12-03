@@ -38,12 +38,12 @@ export function useLubricants(initialFilter?: LubricantFilter) {
     setIsLoading(true);
     setError(null);
     try {
-      const [list, metrics, catalogItems] = await Promise.all([
+      const [cat, list, metrics] = await Promise.all([
+        lubricantService.fetchCatalog(),
         lubricantService.getEntries(filter),
         lubricantService.getSummary(filter),
-        lubricantService.fetchCatalog(),
       ]);
-      setCatalog(catalogItems);
+      setCatalog(cat);
       setEntries(list);
       setSummary(metrics);
     } catch (err: unknown) {
@@ -58,13 +58,13 @@ export function useLubricants(initialFilter?: LubricantFilter) {
   React.useEffect(() => {
     let active = true;
     Promise.all([
+      lubricantService.fetchCatalog(),
       lubricantService.getEntries(filter),
       lubricantService.getSummary(filter),
-      lubricantService.fetchCatalog(),
     ])
-      .then(([list, metrics, catalogItems]) => {
+      .then(([cat, list, metrics]) => {
         if (!active) return;
-        setCatalog(catalogItems);
+        setCatalog(cat);
         setEntries(list);
         setSummary(metrics);
         setError(null);

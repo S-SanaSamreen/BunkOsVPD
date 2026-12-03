@@ -10,7 +10,7 @@ import {
   CreditSortField,
   CreditSortDirection,
 } from "@/types/credit";
-import { ApiError, apiFetch } from "@/lib/api/client";
+import { apiClient, buildQueryString } from "@/lib/api/client";
 
 export interface ICreditService {
   getCustomers(
@@ -29,104 +29,107 @@ export interface ICreditService {
 
   getPayments(customerId: string): Promise<CreditPayment[]>;
   getAllPayments(dealerId: string): Promise<CreditPayment[]>;
-  recordPayment(dealerId: string, userId: string, data: CreditPaymentFormData): Promise<CreditPayment>;
+  recordPayment(
+    dealerId: string,
+    userId: string,
+    data: CreditPaymentFormData
+  ): Promise<CreditPayment>;
 
   getAging(customerId: string): Promise<CreditAgingBucket>;
   getSummaryMetrics(dealerId: string): Promise<CreditSummaryMetrics>;
 }
 
-export class ApiCreditService implements ICreditService {
+export class FastAPICreditService implements ICreditService {
   async getCustomers(
-    dealerId: string,
+    _dealerId: string,
     filter?: CreditFilter,
     sortField?: CreditSortField,
-    sortDirection?: CreditSortDirection
+    sortDirection: CreditSortDirection = "asc"
   ): Promise<CreditCustomer[]> {
-    const params = new URLSearchParams({ dealerId });
-    if (filter?.search) params.set("search", filter.search);
-    if (filter?.status && filter.status !== "ALL") params.set("status", filter.status);
-    if (filter?.customerType && filter.customerType !== "ALL") params.set("customerType", filter.customerType);
-    if (filter?.hasOutstanding) params.set("hasOutstanding", "true");
-    if (sortField) params.set("sortField", sortField);
-    if (sortDirection) params.set("sortDirection", sortDirection);
-    return apiFetch<CreditCustomer[]>(`/credit/customers?${params.toString()}`);
+    const rows = await apiClient.get<CreditCustomer[]>(
+      `/credit/customers${buildQueryString({
+        search: filter?.search,
+        status: filter?.status,
+        customerType: filter?.customerType,
+        hasOutstanding: filter?.hasOutstanding ? true : undefined,
+      })}`
+    );
+
+    if (sortField) {
+      const factor = sortDirection === "desc" ? -1 : 1;
+      rows.sort((a, b) => {
+        const av = a[sortField];
+        const bv = b[sortField];
+        if (typeof av === "number" && typeof bv === "number") {
+          return (av - bv) * factor;
+        }
+        return String(av ?? "").localeCompare(String(bv ?? "")) * factor;
+      });
+    }
+    return rows;
   }
 
   async getCustomerById(id: string): Promise<CreditCustomer | null> {
     try {
-      return await apiFetch<CreditCustomer>(`/credit/customers/${encodeURIComponent(id)}`);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) return null;
-      throw err;
+      return await apiClient.get<CreditCustomer>(`/credit/customers/${id}`);
+    } catch {
+      return null;
     }
   }
 
-  async createCustomer(dealerId: string, data: CreditCustomerFormData): Promise<CreditCustomer> {
-    return apiFetch<CreditCustomer>("/credit/customers", {
-      method: "POST",
-      body: JSON.stringify({ ...data, dealerId }),
-    });
+  async createCustomer(_dealerId: string, data: CreditCustomerFormData): Promise<CreditCustomer> {
+    return apiClient.post<CreditCustomer>("/credit/customers", data);
   }
 
-  async updateCustomer(id: string, data: Partial<CreditCustomerFormData>): Promise<CreditCustomer> {
-    return apiFetch<CreditCustomer>(`/credit/customers/${encodeURIComponent(id)}`, {
-      method: "PUT",
-      body: JSON.stringify(data),
-    });
+  async updateCustomer(
+    id: string,
+    data: Partial<CreditCustomerFormData>
+  ): Promise<CreditCustomer> {
+    return apiClient.patch<CreditCustomer>(`/credit/customers/${id}`, data);
   }
 
   async updateCustomerStatus(
     id: string,
     status: CreditCustomer["status"]
   ): Promise<CreditCustomer> {
-    return apiFetch<CreditCustomer>(`/credit/customers/${encodeURIComponent(id)}/status`, {
-      method: "PATCH",
-      body: JSON.stringify({ status }),
-    });
+    return apiClient.patch<CreditCustomer>(`/credit/customers/${id}`, { status });
   }
 
   async getTransactions(customerId: string): Promise<CreditTransaction[]> {
-    const params = new URLSearchParams({ customerId });
-    return apiFetch<CreditTransaction[]>(`/credit/transactions?${params.toString()}`);
-  }
-
-  async getAllTransactions(dealerId: string): Promise<CreditTransaction[]> {
-    const params = new URLSearchParams({ dealerId });
-    return apiFetch<CreditTransaction[]>(`/credit/transactions?${params.toString()}`);
-  }
-
-  async getPayments(customerId: string): Promise<CreditPayment[]> {
-    const params = new URLSearchParams({ customerId });
-    return apiFetch<CreditPayment[]>(`/credit/payments?${params.toString()}`);
-  }
-
-  async getAllPayments(dealerId: string): Promise<CreditPayment[]> {
-    const params = new URLSearchParams({ dealerId });
-    return apiFetch<CreditPayment[]>(`/credit/payments?${params.toString()}`);
-  }
-
-  async recordPayment(
-    dealerId: string,
-    userId: string,
-    data: CreditPaymentFormData
-  ): Promise<CreditPayment> {
-    return apiFetch<CreditPayment>("/credit/payments", {
-      method: "POST",
-      body: JSON.stringify({ ...data, dealerId, userId }),
-    });
-  }
-
-  async getAging(customerId: string): Promise<CreditAgingBucket> {
-    return apiFetch<CreditAgingBucket>(
-      `/credit/customers/${encodeURIComponent(customerId)}/aging`
+    return apiClient.get<CreditTransaction[]>(
+      `/credit/transactions${buildQueryString({ customerId })}`
     );
   }
 
-  async getSummaryMetrics(dealerId: string): Promise<CreditSummaryMetrics> {
-    const params = new URLSearchParams({ dealerId });
-    return apiFetch<CreditSummaryMetrics>(`/credit/summary?${params.toString()}`);
+  async getAllTransactions(_dealerId: string): Promise<CreditTransaction[]> {
+    return apiClient.get<CreditTransaction[]>("/credit/transactions");
+  }
+
+  async getPayments(customerId: string): Promise<CreditPayment[]> {
+    return apiClient.get<CreditPayment[]>(
+      `/credit/payments${buildQueryString({ customerId })}`
+    );
+  }
+
+  async getAllPayments(_dealerId: string): Promise<CreditPayment[]> {
+    return apiClient.get<CreditPayment[]>("/credit/payments");
+  }
+
+  async recordPayment(
+    _dealerId: string,
+    _userId: string,
+    data: CreditPaymentFormData
+  ): Promise<CreditPayment> {
+    return apiClient.post<CreditPayment>("/credit/payments", data);
+  }
+
+  async getAging(customerId: string): Promise<CreditAgingBucket> {
+    return apiClient.get<CreditAgingBucket>(`/credit/customers/${customerId}/aging`);
+  }
+
+  async getSummaryMetrics(_dealerId: string): Promise<CreditSummaryMetrics> {
+    return apiClient.get<CreditSummaryMetrics>("/credit/summary");
   }
 }
 
-export { ApiCreditService as MockCreditService };
-export const creditService = new ApiCreditService();
+export const creditService: ICreditService = new FastAPICreditService();

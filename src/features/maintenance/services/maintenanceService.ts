@@ -3,102 +3,108 @@ import {
   MaintenanceFilter,
   MaintenanceSummaryMetrics,
 } from "@/types/maintenance";
-import { ApiError, apiFetch } from "@/lib/api/client";
+import { apiClient, buildQueryString } from "@/lib/api/client";
 
 export interface IMaintenanceService {
   getMaintenanceRecords(filter?: MaintenanceFilter): Promise<MaintenanceRecord[]>;
   getMaintenanceById(id: string): Promise<MaintenanceRecord | null>;
-  createMaintenance(data: Partial<MaintenanceRecord>, userId: string, dealerId: string): Promise<MaintenanceRecord>;
+  createMaintenance(
+    data: Partial<MaintenanceRecord>,
+    userId: string,
+    dealerId: string
+  ): Promise<MaintenanceRecord>;
   assignMaintenance(id: string, assignedTo: string): Promise<MaintenanceRecord>;
   startMaintenance(id: string): Promise<MaintenanceRecord>;
   completeMaintenance(id: string, notes: string): Promise<MaintenanceRecord>;
-  verifyMaintenance(id: string, verifiedBy: string, notes?: string): Promise<MaintenanceRecord>;
+  verifyMaintenance(
+    id: string,
+    verifiedBy: string,
+    notes?: string
+  ): Promise<MaintenanceRecord>;
   returnToInProgress(id: string, notes: string): Promise<MaintenanceRecord>;
   closeMaintenance(id: string): Promise<MaintenanceRecord>;
   getSummaryMetrics(dealerId: string, stationId?: string): Promise<MaintenanceSummaryMetrics>;
 }
 
-class ApiMaintenanceService implements IMaintenanceService {
+class FastAPIMaintenanceService implements IMaintenanceService {
   async getMaintenanceRecords(filter?: MaintenanceFilter): Promise<MaintenanceRecord[]> {
-    const params = new URLSearchParams();
-    if (filter?.stationId && filter.stationId !== "ALL") params.set("stationId", filter.stationId);
-    if (filter?.status && filter.status !== "ALL") params.set("status", filter.status);
-    if (filter?.priority && filter.priority !== "ALL") params.set("priority", filter.priority);
-    if (filter?.assetType && filter.assetType !== "ALL") params.set("assetType", filter.assetType);
-    if (filter?.search) params.set("search", filter.search);
-    const qs = params.toString();
-    return apiFetch<MaintenanceRecord[]>(`/maintenance${qs ? `?${qs}` : ""}`);
+    return apiClient.get<MaintenanceRecord[]>(
+      `/maintenance${buildQueryString({
+        stationId: filter?.stationId,
+        status: filter?.status,
+        priority: filter?.priority,
+        assetType: filter?.assetType,
+        search: filter?.search,
+      })}`
+    );
   }
 
   async getMaintenanceById(id: string): Promise<MaintenanceRecord | null> {
     try {
-      return await apiFetch<MaintenanceRecord>(`/maintenance/${encodeURIComponent(id)}`);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) return null;
-      throw err;
+      return await apiClient.get<MaintenanceRecord>(`/maintenance/${id}`);
+    } catch {
+      return null;
     }
   }
 
   async createMaintenance(
     data: Partial<MaintenanceRecord>,
-    userId: string,
-    dealerId: string
+    _userId: string,
+    _dealerId: string
   ): Promise<MaintenanceRecord> {
-    return apiFetch<MaintenanceRecord>("/maintenance", {
-      method: "POST",
-      body: JSON.stringify({ ...data, userId, dealerId }),
+    return apiClient.post<MaintenanceRecord>("/maintenance", {
+      stationId: data.stationId,
+      assetType: data.assetType,
+      assetId: data.assetId,
+      assetName: data.assetName,
+      title: data.title,
+      description: data.description,
+      priority: data.priority,
     });
   }
 
   async assignMaintenance(id: string, assignedTo: string): Promise<MaintenanceRecord> {
-    return apiFetch<MaintenanceRecord>(`/maintenance/${encodeURIComponent(id)}/assign`, {
-      method: "PATCH",
-      body: JSON.stringify({ assignedTo }),
-    });
+    return apiClient.post<MaintenanceRecord>(`/maintenance/${id}/assign`, { assignedTo });
   }
 
   async startMaintenance(id: string): Promise<MaintenanceRecord> {
-    return apiFetch<MaintenanceRecord>(`/maintenance/${encodeURIComponent(id)}/start`, {
-      method: "PATCH",
-    });
+    return apiClient.post<MaintenanceRecord>(`/maintenance/${id}/start`);
   }
 
   async completeMaintenance(id: string, notes: string): Promise<MaintenanceRecord> {
-    return apiFetch<MaintenanceRecord>(`/maintenance/${encodeURIComponent(id)}/complete`, {
-      method: "PATCH",
-      body: JSON.stringify({ notes }),
+    return apiClient.post<MaintenanceRecord>(`/maintenance/${id}/complete`, {
+      completionNotes: notes,
+      notes,
     });
   }
 
   async verifyMaintenance(
     id: string,
-    verifiedBy: string,
+    _verifiedBy: string,
     notes?: string
   ): Promise<MaintenanceRecord> {
-    return apiFetch<MaintenanceRecord>(`/maintenance/${encodeURIComponent(id)}/verify`, {
-      method: "PATCH",
-      body: JSON.stringify({ verifiedBy, notes }),
+    return apiClient.post<MaintenanceRecord>(`/maintenance/${id}/verify`, {
+      verificationNotes: notes,
+      notes,
     });
   }
 
   async returnToInProgress(id: string, notes: string): Promise<MaintenanceRecord> {
-    return apiFetch<MaintenanceRecord>(`/maintenance/${encodeURIComponent(id)}/return`, {
-      method: "PATCH",
-      body: JSON.stringify({ notes }),
-    });
+    return apiClient.post<MaintenanceRecord>(`/maintenance/${id}/return`, { notes });
   }
 
   async closeMaintenance(id: string): Promise<MaintenanceRecord> {
-    return apiFetch<MaintenanceRecord>(`/maintenance/${encodeURIComponent(id)}/close`, {
-      method: "PATCH",
-    });
+    return apiClient.post<MaintenanceRecord>(`/maintenance/${id}/close`);
   }
 
-  async getSummaryMetrics(dealerId: string, stationId?: string): Promise<MaintenanceSummaryMetrics> {
-    const params = new URLSearchParams({ dealerId });
-    if (stationId) params.set("stationId", stationId);
-    return apiFetch<MaintenanceSummaryMetrics>(`/maintenance/summary?${params.toString()}`);
+  async getSummaryMetrics(
+    _dealerId: string,
+    stationId?: string
+  ): Promise<MaintenanceSummaryMetrics> {
+    return apiClient.get<MaintenanceSummaryMetrics>(
+      `/maintenance/summary${buildQueryString({ stationId })}`
+    );
   }
 }
 
-export const MockMaintenanceService = new ApiMaintenanceService();
+export const MockMaintenanceService: IMaintenanceService = new FastAPIMaintenanceService();

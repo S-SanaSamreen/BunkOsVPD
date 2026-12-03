@@ -10,7 +10,7 @@ import {
   DEFAULT_LUBRICANT_CATALOG,
   LUBRICANT_SUGGESTIONS,
 } from "@/mocks/lubricants/lubricantMockData";
-import { apiFetch } from "@/lib/api/client";
+import { apiClient, buildQueryString } from "@/lib/api/client";
 
 export const LUBRICANTS_UPDATED_EVENT = "bunkos:lubricants-updated";
 
@@ -45,31 +45,17 @@ export function formatLubricantEntryQty(
   return `${entry.soldQty} ${entry.unitLabel} (${baseFormatted})`;
 }
 
-function notifyUpdated(): void {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent(LUBRICANTS_UPDATED_EVENT));
+class LubricantService {
+  private catalogCache: LubricantProduct[] = [...DEFAULT_LUBRICANT_CATALOG];
+
+  private emitUpdated(): void {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent(LUBRICANTS_UPDATED_EVENT));
+    }
   }
-}
-
-function buildFilterParams(filter?: LubricantFilter): string {
-  const params = new URLSearchParams();
-  if (filter?.stationId && filter.stationId !== "ALL") params.set("stationId", filter.stationId);
-  if (filter?.category && filter.category !== "ALL") params.set("category", filter.category);
-  if (filter?.status && filter.status !== "ALL") params.set("status", filter.status);
-  if (filter?.saleDate && filter.saleDate.trim()) params.set("saleDate", filter.saleDate.trim());
-  if (filter?.attendantId && filter.attendantId !== "ALL") params.set("attendantId", filter.attendantId);
-  if (filter?.search && filter.search.trim()) params.set("search", filter.search.trim());
-  const qs = params.toString();
-  return qs ? `?${qs}` : "";
-}
-
-class ApiLubricantService {
-  private cachedCatalog: LubricantProduct[] = JSON.parse(
-    JSON.stringify(DEFAULT_LUBRICANT_CATALOG)
-  );
 
   getCatalog(): LubricantProduct[] {
-    return this.cachedCatalog;
+    return this.catalogCache;
   }
 
   getSuggestions(): LubricantProduct[] {
@@ -77,18 +63,15 @@ class ApiLubricantService {
   }
 
   async fetchCatalog(): Promise<LubricantProduct[]> {
-    const items = await apiFetch<LubricantProduct[]>("/lubricants/catalog");
-    this.cachedCatalog = items;
+    const items = await apiClient.get<LubricantProduct[]>("/lubricants/catalog");
+    this.catalogCache = items;
     return items;
   }
 
   async addCatalogProduct(input: LubricantCatalogInput): Promise<LubricantProduct> {
-    const created = await apiFetch<LubricantProduct>("/lubricants/catalog", {
-      method: "POST",
-      body: JSON.stringify(input),
-    });
-    this.cachedCatalog = [created, ...this.cachedCatalog];
-    notifyUpdated();
+    const created = await apiClient.post<LubricantProduct>("/lubricants/catalog", input);
+    this.catalogCache = [created, ...this.catalogCache.filter((p) => p.id !== created.id)];
+    this.emitUpdated();
     return created;
   }
 
@@ -96,66 +79,61 @@ class ApiLubricantService {
     id: string,
     input: LubricantCatalogInput
   ): Promise<LubricantProduct> {
-    const updated = await apiFetch<LubricantProduct>(
-      `/lubricants/catalog/${encodeURIComponent(id)}`,
-      {
-        method: "PUT",
-        body: JSON.stringify(input),
-      }
-    );
-    this.cachedCatalog = this.cachedCatalog.map((item) =>
-      item.id === id ? updated : item
-    );
-    notifyUpdated();
+    const updated = await apiClient.put<LubricantProduct>(`/lubricants/catalog/${id}`, input);
+    this.catalogCache = this.catalogCache.map((p) => (p.id === id ? updated : p));
+    this.emitUpdated();
     return updated;
   }
 
   async deleteCatalogProduct(id: string): Promise<void> {
-    await apiFetch<{ success: boolean }>(
-      `/lubricants/catalog/${encodeURIComponent(id)}`,
-      { method: "DELETE" }
-    );
-    this.cachedCatalog = this.cachedCatalog.filter((p) => p.id !== id);
-    notifyUpdated();
+    await apiClient.delete(`/lubricants/catalog/${id}`);
+    this.catalogCache = this.catalogCache.filter((p) => p.id !== id);
+    this.emitUpdated();
   }
 
   async getEntries(filter?: LubricantFilter): Promise<LubricantSaleEntry[]> {
-    return apiFetch<LubricantSaleEntry[]>(`/lubricants/entries${buildFilterParams(filter)}`);
+    let items = await apiClient.get<LubricantSaleEntry[]>(
+      `/lubricants/sales${buildQueryString({
+        stationId: filter?.stationId,
+        category: filter?.category,
+        status: filter?.status,
+        saleDate: filter?.saleDate,
+        search: filter?.search,
+      })}`
+    );
+    if (filter?.attendantId && filter.attendantId !== "ALL") {
+      items = items.filter((item) => item.attendantId === filter.attendantId);
+    }
+    return items;
   }
 
   async saveOrUpdateBatch(
     inputs: LubricantSaleInput[],
     submitToManager: boolean
   ): Promise<LubricantSaleEntry[]> {
-    const saved = await apiFetch<LubricantSaleEntry[]>("/lubricants/entries/batch", {
-      method: "POST",
-      body: JSON.stringify({ entries: inputs, submitToManager }),
+    const saved = await apiClient.put<LubricantSaleEntry[]>("/lubricants/sales/batch", {
+      inputs,
+      submitToManager,
     });
-    notifyUpdated();
+    this.emitUpdated();
     return saved;
   }
 
   async deleteEntry(id: string): Promise<void> {
-    await apiFetch<{ success: boolean }>(
-      `/lubricants/entries/${encodeURIComponent(id)}`,
-      { method: "DELETE" }
-    );
-    notifyUpdated();
+    await apiClient.delete(`/lubricants/sales/${id}`);
+    this.emitUpdated();
   }
 
   async verifyEntry(
     id: string,
-    verifiedBy: string,
+    _verifiedBy: string,
     managerNotes?: string
   ): Promise<LubricantSaleEntry | null> {
-    const updated = await apiFetch<LubricantSaleEntry>(
-      `/lubricants/entries/${encodeURIComponent(id)}/verify`,
-      {
-        method: "PATCH",
-        body: JSON.stringify({ verifiedBy, managerNotes }),
-      }
+    const updated = await apiClient.post<LubricantSaleEntry>(
+      `/lubricants/sales/${id}/verify`,
+      managerNotes ? { managerNotes } : {}
     );
-    notifyUpdated();
+    this.emitUpdated();
     return updated;
   }
 
@@ -163,35 +141,30 @@ class ApiLubricantService {
     id: string,
     managerNotes: string
   ): Promise<LubricantSaleEntry | null> {
-    const updated = await apiFetch<LubricantSaleEntry>(
-      `/lubricants/entries/${encodeURIComponent(id)}/return`,
-      {
-        method: "PATCH",
-        body: JSON.stringify({ managerNotes }),
-      }
+    const updated = await apiClient.post<LubricantSaleEntry>(
+      `/lubricants/sales/${id}/return`,
+      { managerNotes }
     );
-    notifyUpdated();
+    this.emitUpdated();
     return updated;
   }
 
-  async verifyAllSubmitted(
-    stationId: string,
-    verifiedBy: string
-  ): Promise<number> {
-    const res = await apiFetch<{ verifiedCount: number }>(
-      "/lubricants/entries/verify-all",
-      {
-        method: "POST",
-        body: JSON.stringify({ stationId, verifiedBy }),
-      }
+  async verifyAllSubmitted(stationId: string, _verifiedBy: string): Promise<number> {
+    const res = await apiClient.post<{ verifiedCount: number }>(
+      `/lubricants/sales/verify-all${buildQueryString({ stationId })}`
     );
-    notifyUpdated();
+    this.emitUpdated();
     return res.verifiedCount;
   }
 
   async getSummary(filter?: LubricantFilter): Promise<LubricantSummaryMetrics> {
-    return apiFetch<LubricantSummaryMetrics>(`/lubricants/summary${buildFilterParams(filter)}`);
+    return apiClient.get<LubricantSummaryMetrics>(
+      `/lubricants/sales/summary${buildQueryString({
+        stationId: filter?.stationId,
+        saleDate: filter?.saleDate,
+      })}`
+    );
   }
 }
 
-export const lubricantService = new ApiLubricantService();
+export const lubricantService = new LubricantService();

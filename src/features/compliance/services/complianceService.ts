@@ -6,7 +6,7 @@ import {
   ComplianceSortField,
   ComplianceSortDirection,
 } from "@/types/compliance";
-import { ApiError, apiFetch } from "@/lib/api/client";
+import { apiClient, buildQueryString } from "@/lib/api/client";
 
 export interface IComplianceService {
   getDocuments(
@@ -16,7 +16,11 @@ export interface IComplianceService {
     sortDirection?: ComplianceSortDirection
   ): Promise<ComplianceDocument[]>;
   getDocumentById(id: string): Promise<ComplianceDocument | null>;
-  createDocument(dealerId: string, userId: string, data: ComplianceDocumentFormData): Promise<ComplianceDocument>;
+  createDocument(
+    dealerId: string,
+    userId: string,
+    data: ComplianceDocumentFormData
+  ): Promise<ComplianceDocument>;
   updateDocument(
     id: string,
     userId: string,
@@ -25,77 +29,83 @@ export interface IComplianceService {
   ): Promise<ComplianceDocument>;
   archiveDocument(id: string): Promise<ComplianceDocument>;
   getDocumentVersions(id: string): Promise<ComplianceDocument[]>;
-  getSummaryMetrics(dealerId: string, stationId?: string | "ALL"): Promise<ComplianceSummaryMetrics>;
+  getSummaryMetrics(
+    dealerId: string,
+    stationId?: string | "ALL"
+  ): Promise<ComplianceSummaryMetrics>;
 }
 
-export class ApiComplianceService implements IComplianceService {
+export class FastAPIComplianceService implements IComplianceService {
   async getDocuments(
-    dealerId: string,
+    _dealerId: string,
     filter?: ComplianceFilter,
     sortField?: ComplianceSortField,
-    sortDirection?: ComplianceSortDirection
+    sortDirection: ComplianceSortDirection = "asc"
   ): Promise<ComplianceDocument[]> {
-    const params = new URLSearchParams({ dealerId });
-    if (filter?.stationId && filter.stationId !== "ALL") params.set("stationId", filter.stationId);
-    if (filter?.documentType && filter.documentType !== "ALL") params.set("documentType", filter.documentType);
-    if (filter?.status && filter.status !== "ALL") params.set("status", filter.status);
-    if (filter?.search) params.set("search", filter.search);
-    if (sortField) params.set("sortField", sortField);
-    if (sortDirection) params.set("sortDirection", sortDirection);
-    return apiFetch<ComplianceDocument[]>(`/compliance?${params.toString()}`);
+    const rows = await apiClient.get<ComplianceDocument[]>(
+      `/compliance/documents${buildQueryString({
+        stationId: filter?.stationId,
+        documentType: filter?.documentType,
+        status: filter?.status,
+        search: filter?.search,
+      })}`
+    );
+
+    if (sortField) {
+      const factor = sortDirection === "desc" ? -1 : 1;
+      rows.sort((a, b) => {
+        const av = a[sortField];
+        const bv = b[sortField];
+        return String(av ?? "").localeCompare(String(bv ?? "")) * factor;
+      });
+    }
+    return rows;
   }
 
   async getDocumentById(id: string): Promise<ComplianceDocument | null> {
     try {
-      return await apiFetch<ComplianceDocument>(`/compliance/${encodeURIComponent(id)}`);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) return null;
-      throw err;
+      return await apiClient.get<ComplianceDocument>(`/compliance/documents/${id}`);
+    } catch {
+      return null;
     }
   }
 
   async createDocument(
-    dealerId: string,
-    userId: string,
+    _dealerId: string,
+    _userId: string,
     data: ComplianceDocumentFormData
   ): Promise<ComplianceDocument> {
-    return apiFetch<ComplianceDocument>("/compliance", {
-      method: "POST",
-      body: JSON.stringify({ ...data, dealerId, userId }),
-    });
+    return apiClient.post<ComplianceDocument>("/compliance/documents", data);
   }
 
   async updateDocument(
     id: string,
-    userId: string,
+    _userId: string,
     data: Partial<ComplianceDocumentFormData>,
-    createNewVersion: boolean = false
+    createNewVersion?: boolean
   ): Promise<ComplianceDocument> {
-    return apiFetch<ComplianceDocument>(`/compliance/${encodeURIComponent(id)}`, {
-      method: "PUT",
-      body: JSON.stringify({ ...data, userId, createNewVersion }),
+    return apiClient.patch<ComplianceDocument>(`/compliance/documents/${id}`, {
+      ...data,
+      createNewVersion: Boolean(createNewVersion),
     });
   }
 
   async archiveDocument(id: string): Promise<ComplianceDocument> {
-    return apiFetch<ComplianceDocument>(`/compliance/${encodeURIComponent(id)}/archive`, {
-      method: "PATCH",
-    });
+    return apiClient.post<ComplianceDocument>(`/compliance/documents/${id}/archive`);
   }
 
   async getDocumentVersions(id: string): Promise<ComplianceDocument[]> {
-    return apiFetch<ComplianceDocument[]>(`/compliance/${encodeURIComponent(id)}/versions`);
+    return apiClient.get<ComplianceDocument[]>(`/compliance/documents/${id}/versions`);
   }
 
   async getSummaryMetrics(
-    dealerId: string,
+    _dealerId: string,
     stationId?: string | "ALL"
   ): Promise<ComplianceSummaryMetrics> {
-    const params = new URLSearchParams({ dealerId });
-    if (stationId && stationId !== "ALL") params.set("stationId", stationId);
-    return apiFetch<ComplianceSummaryMetrics>(`/compliance/summary?${params.toString()}`);
+    return apiClient.get<ComplianceSummaryMetrics>(
+      `/compliance/summary${buildQueryString({ stationId })}`
+    );
   }
 }
 
-export { ApiComplianceService as MockComplianceService };
-export const complianceService = new ApiComplianceService();
+export const complianceService: IComplianceService = new FastAPIComplianceService();

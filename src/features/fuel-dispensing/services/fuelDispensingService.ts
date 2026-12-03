@@ -4,11 +4,8 @@ import {
   FuelDispensingFilter,
   FuelDispensingSummaryMetrics,
 } from "@/types/fuel-dispensing";
-import { ApiError, apiFetch } from "@/lib/api/client";
+import { apiClient, buildQueryString } from "@/lib/api/client";
 
-/**
- * Service contract for Fuel Dispensing Operations.
- */
 export interface IFuelDispensingService {
   getRecords(filter?: FuelDispensingFilter): Promise<FuelDispensingRecord[]>;
   getRecordById(id: string): Promise<FuelDispensingRecord | null>;
@@ -27,80 +24,92 @@ export interface IFuelDispensingService {
   getSummary(filter?: FuelDispensingFilter): Promise<FuelDispensingSummaryMetrics>;
 }
 
-export class ApiFuelDispensingService implements IFuelDispensingService {
+export class FastAPIFuelDispensingService implements IFuelDispensingService {
   async getRecords(filter?: FuelDispensingFilter): Promise<FuelDispensingRecord[]> {
-    const params = new URLSearchParams();
-    if (filter?.stationId && filter.stationId !== "ALL") params.set("stationId", filter.stationId);
-    if (filter?.shiftId && filter.shiftId !== "ALL") params.set("shiftId", filter.shiftId);
-    if (filter?.status && filter.status !== "ALL") params.set("status", filter.status);
-    if (filter?.fuelTypeId && filter.fuelTypeId !== "ALL") params.set("fuelTypeId", filter.fuelTypeId);
-    if (filter?.dispenserId && filter.dispenserId !== "ALL") params.set("dispenserId", filter.dispenserId);
-    if (filter?.nozzleId && filter.nozzleId !== "ALL") params.set("nozzleId", filter.nozzleId);
-    if (filter?.attendantId && filter.attendantId !== "ALL") params.set("attendantId", filter.attendantId);
-    if (filter?.date && filter.date.trim()) params.set("date", filter.date.trim());
-    if (filter?.search && filter.search.trim()) params.set("search", filter.search.trim());
-    const qs = params.toString();
-    return apiFetch<FuelDispensingRecord[]>(`/fuel-dispensing${qs ? `?${qs}` : ""}`);
+    let result = await apiClient.get<FuelDispensingRecord[]>(
+      `/fuel-dispensing${buildQueryString({
+        stationId: filter?.stationId,
+        shiftId: filter?.shiftId,
+        status: filter?.status,
+      })}`
+    );
+
+    if (filter?.fuelTypeId && filter.fuelTypeId !== "ALL") {
+      result = result.filter((r) => r.fuelType.id === filter.fuelTypeId);
+    }
+    if (filter?.dispenserId && filter.dispenserId !== "ALL") {
+      result = result.filter((r) => r.dispenserId === filter.dispenserId);
+    }
+    if (filter?.nozzleId && filter.nozzleId !== "ALL") {
+      result = result.filter((r) => r.nozzleId === filter.nozzleId);
+    }
+    if (filter?.attendantId && filter.attendantId !== "ALL") {
+      result = result.filter((r) => r.recordedBy === filter.attendantId);
+    }
+    if (filter?.date && filter.date.trim()) {
+      result = result.filter((r) => r.recordedAt.startsWith(filter.date!));
+    }
+    if (filter?.search && filter.search.trim()) {
+      const q = filter.search.toLowerCase().trim();
+      result = result.filter(
+        (r) =>
+          r.shiftId.toLowerCase().includes(q) ||
+          r.nozzleId.toLowerCase().includes(q) ||
+          r.dispenserId.toLowerCase().includes(q) ||
+          r.fuelType.name.toLowerCase().includes(q) ||
+          r.fuelType.code.toLowerCase().includes(q) ||
+          r.notes?.toLowerCase().includes(q) ||
+          r.reviewNotes?.toLowerCase().includes(q)
+      );
+    }
+
+    return result;
   }
 
   async getRecordById(id: string): Promise<FuelDispensingRecord | null> {
     try {
-      return await apiFetch<FuelDispensingRecord>(`/fuel-dispensing/${encodeURIComponent(id)}`);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) return null;
-      throw err;
+      return await apiClient.get<FuelDispensingRecord>(`/fuel-dispensing/${id}`);
+    } catch {
+      return null;
     }
   }
 
   async getShiftRecords(shiftId: string): Promise<FuelDispensingRecord[]> {
-    return apiFetch<FuelDispensingRecord[]>(`/fuel-dispensing/shift/${encodeURIComponent(shiftId)}`);
+    return this.getRecords({ shiftId });
   }
 
   async createOrUpdateRecord(
     data: FuelDispensingFormData,
-    recordedBy: string
+    _recordedBy: string
   ): Promise<FuelDispensingRecord> {
-    return apiFetch<FuelDispensingRecord>("/fuel-dispensing", {
-      method: "POST",
-      body: JSON.stringify({ ...data, recordedBy }),
-    });
+    return apiClient.put<FuelDispensingRecord>("/fuel-dispensing", data);
   }
 
   async submitShiftRecords(shiftId: string): Promise<FuelDispensingRecord[]> {
-    return apiFetch<FuelDispensingRecord[]>(
-      `/fuel-dispensing/shift/${encodeURIComponent(shiftId)}/submit`,
-      { method: "PATCH" }
-    );
+    return apiClient.post<FuelDispensingRecord[]>(`/fuel-dispensing/shifts/${shiftId}/submit`);
   }
 
   async beginReview(shiftId: string): Promise<FuelDispensingRecord[]> {
-    return apiFetch<FuelDispensingRecord[]>(
-      `/fuel-dispensing/shift/${encodeURIComponent(shiftId)}/begin-review`,
-      { method: "PATCH" }
+    return apiClient.post<FuelDispensingRecord[]>(
+      `/fuel-dispensing/shifts/${shiftId}/begin-review`
     );
   }
 
   async reviewShiftRecords(
     shiftId: string,
-    reviewedBy: string,
+    _reviewedBy: string,
     reviewNotes?: string
   ): Promise<FuelDispensingRecord[]> {
-    return apiFetch<FuelDispensingRecord[]>(
-      `/fuel-dispensing/shift/${encodeURIComponent(shiftId)}/review`,
-      {
-        method: "PATCH",
-        body: JSON.stringify({ reviewedBy, reviewNotes }),
-      }
-    );
+    return apiClient.post<FuelDispensingRecord[]>(`/fuel-dispensing/shifts/${shiftId}/review`, {
+      reviewNotes,
+    });
   }
 
   async getSummary(filter?: FuelDispensingFilter): Promise<FuelDispensingSummaryMetrics> {
-    const params = new URLSearchParams();
-    if (filter?.stationId && filter.stationId !== "ALL") params.set("stationId", filter.stationId);
-    const qs = params.toString();
-    return apiFetch<FuelDispensingSummaryMetrics>(`/fuel-dispensing/summary${qs ? `?${qs}` : ""}`);
+    return apiClient.get<FuelDispensingSummaryMetrics>(
+      `/fuel-dispensing/summary${buildQueryString({ stationId: filter?.stationId })}`
+    );
   }
 }
 
-export { ApiFuelDispensingService as MockFuelDispensingService };
-export const fuelDispensingService: IFuelDispensingService = new ApiFuelDispensingService();
+export const fuelDispensingService: IFuelDispensingService = new FastAPIFuelDispensingService();

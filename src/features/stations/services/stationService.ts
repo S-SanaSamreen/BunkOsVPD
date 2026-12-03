@@ -5,11 +5,8 @@ import {
   StationSummaryMetrics,
 } from "@/types/station";
 import { BunkOSStatus } from "@/types/common";
-import { ApiError, apiFetch } from "@/lib/api/client";
+import { apiClient, buildQueryString } from "@/lib/api/client";
 
-/**
- * Service contract for fuel station management operations.
- */
 export interface IStationService {
   getStations(filter?: StationFilter): Promise<FuelStation[]>;
   getStationById(id: string): Promise<FuelStation | null>;
@@ -19,58 +16,40 @@ export interface IStationService {
   getStationSummary(): Promise<StationSummaryMetrics>;
 }
 
-export class ApiStationService implements IStationService {
+export class FastAPIStationService implements IStationService {
   async getStations(filter?: StationFilter): Promise<FuelStation[]> {
-    const params = new URLSearchParams();
-    if (filter?.status && filter.status !== "ALL") {
-      params.set("status", filter.status);
-    }
-    if (filter?.city && filter.city.trim()) {
-      params.set("city", filter.city.trim());
-    }
-    if (filter?.search && filter.search.trim()) {
-      params.set("search", filter.search.trim());
-    }
-    const qs = params.toString();
-    return apiFetch<FuelStation[]>(`/stations${qs ? `?${qs}` : ""}`);
+    return apiClient.get<FuelStation[]>(
+      `/stations${buildQueryString({
+        status: filter?.status,
+        city: filter?.city,
+        search: filter?.search,
+      })}`
+    );
   }
 
   async getStationById(id: string): Promise<FuelStation | null> {
     try {
-      return await apiFetch<FuelStation>(`/stations/${encodeURIComponent(id)}`);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) {
-        return null;
-      }
-      throw err;
+      return await apiClient.get<FuelStation>(`/stations/${id}`);
+    } catch {
+      return null;
     }
   }
 
   async createStation(data: StationFormData): Promise<FuelStation> {
-    return apiFetch<FuelStation>("/stations", {
-      method: "POST",
-      body: JSON.stringify(data),
-    });
+    return apiClient.post<FuelStation>("/stations", data);
   }
 
   async updateStation(id: string, data: StationFormData): Promise<FuelStation> {
-    return apiFetch<FuelStation>(`/stations/${encodeURIComponent(id)}`, {
-      method: "PUT",
-      body: JSON.stringify(data),
-    });
+    return apiClient.put<FuelStation>(`/stations/${id}`, data);
   }
 
   async updateStationStatus(id: string, status: BunkOSStatus): Promise<FuelStation> {
-    return apiFetch<FuelStation>(`/stations/${encodeURIComponent(id)}/status`, {
-      method: "PATCH",
-      body: JSON.stringify({ status }),
-    });
+    return apiClient.patch<FuelStation>(`/stations/${id}/status`, { status });
   }
 
   async getStationSummary(): Promise<StationSummaryMetrics> {
-    return apiFetch<StationSummaryMetrics>("/stations/summary");
+    return apiClient.get<StationSummaryMetrics>("/stations/summary-metrics");
   }
 }
 
-export { ApiStationService as MockStationService };
-export const stationService: IStationService = new ApiStationService();
+export const stationService: IStationService = new FastAPIStationService();

@@ -29,6 +29,7 @@ import {
   triggerBlobDownload,
 } from "../services/pdfReportGenerator";
 import { printWorkReportDocument } from "../services/printWorkReport";
+import { apiClient, buildQueryString } from "@/lib/api/client";
 import { ReportPeriodSelector } from "./ReportPeriodSelector";
 import { DailyWorkSummaryCards } from "./DailyWorkSummaryCards";
 import { DailyActivityReportSection } from "./DailyActivityReportSection";
@@ -87,6 +88,33 @@ export function DailyWorkReportsView() {
       urls.forEach((u) => URL.revokeObjectURL(u));
     };
   }, []);
+
+  // Load manually generated report history metadata from FastAPI backend (never auto-generates PDFs)
+  React.useEffect(() => {
+    if (!user?.id || user.id === "usr-guest") return;
+    let active = true;
+    apiClient
+      .get<Array<Omit<GeneratedReportHistoryItem, "pdfBlobUrl">>>(
+        `/daily-work-reports/history${buildQueryString({
+          stationId: currentStation?.id,
+        })}`
+      )
+      .then((records) => {
+        if (!active) return;
+        setReportHistory(
+          records.map((rec) => ({
+            ...rec,
+            pdfBlobUrl: "",
+          }))
+        );
+      })
+      .catch(() => {
+        // Retain current history list if backend request fails
+      });
+    return () => {
+      active = false;
+    };
+  }, [currentStation?.id, user?.id]);
 
   // Validate dates
   const dateError = React.useMemo(() => {
@@ -253,15 +281,40 @@ export function DailyWorkReportsView() {
     setPreviewOpen(true);
   };
 
-  const handleGeneratePdfReport = () => {
+  const handleGeneratePdfReport = async () => {
     if (!compiledReport || dateError) return;
     setIsGenerating(true);
 
     try {
-      const seq = String(reportHistory.length + 1).padStart(3, "0");
-      const dateStamp = formatLocalDateISO(new Date()).replace(/-/g, "");
-      const reportId = `RPT-${dateStamp}-${seq}`;
-      const generatedBy = compiledReport.bunkInfo.managerName;
+      let reportId = `RPT-${formatLocalDateISO(new Date()).replace(/-/g, "")}-${String(
+        reportHistory.length + 1
+      ).padStart(3, "0")}`;
+      let generatedDate = new Date().toISOString();
+      let generatedBy = compiledReport.bunkInfo.managerName;
+
+      try {
+        const saved = await apiClient.post<Omit<GeneratedReportHistoryItem, "pdfBlobUrl">>(
+          "/daily-work-reports/history",
+          {
+            reportType: compiledReport.bunkInfo.reportType,
+            reportTypeLabel: compiledReport.bunkInfo.reportTypeLabel,
+            fromDate: compiledReport.bunkInfo.fromDate,
+            toDate: compiledReport.bunkInfo.toDate,
+            totalDays: compiledReport.bunkInfo.totalDays,
+            bunkId: compiledReport.bunkInfo.bunkId,
+            bunkCode: compiledReport.bunkInfo.bunkCode,
+            bunkName: compiledReport.bunkInfo.bunkName,
+            totalRevenue: compiledReport.consolidatedFinancialSummary.totalRevenue,
+            netSummary: compiledReport.consolidatedFinancialSummary.netSummary,
+            compiledReport,
+          }
+        );
+        reportId = saved.reportId;
+        generatedDate = saved.generatedDate;
+        generatedBy = saved.generatedBy;
+      } catch {
+        // Keep local history entry if persistence call is offline
+      }
 
       const blobUrl = generatePdfBlobUrl(compiledReport, reportId, generatedBy);
       blobUrlsRef.current.push(blobUrl);
@@ -276,7 +329,7 @@ export function DailyWorkReportsView() {
         bunkId: compiledReport.bunkInfo.bunkId,
         bunkCode: compiledReport.bunkInfo.bunkCode,
         bunkName: compiledReport.bunkInfo.bunkName,
-        generatedDate: new Date().toISOString(),
+        generatedDate,
         generatedBy,
         totalRevenue: compiledReport.consolidatedFinancialSummary.totalRevenue,
         netSummary: compiledReport.consolidatedFinancialSummary.netSummary,
@@ -309,10 +362,25 @@ export function DailyWorkReportsView() {
     );
   };
 
+  const ensureHistoryBlobUrl = (item: GeneratedReportHistoryItem): string => {
+    if (item.pdfBlobUrl) return item.pdfBlobUrl;
+    const blobUrl = generatePdfBlobUrl(
+      item.compiledReport,
+      item.reportId,
+      item.generatedBy
+    );
+    blobUrlsRef.current.push(blobUrl);
+    setReportHistory((prev) =>
+      prev.map((h) => (h.reportId === item.reportId ? { ...h, pdfBlobUrl: blobUrl } : h))
+    );
+    return blobUrl;
+  };
+
   const handleViewHistoryItem = (item: GeneratedReportHistoryItem) => {
+    const blobUrl = ensureHistoryBlobUrl(item);
     setPreviewData({
       report: item.compiledReport,
-      blobUrl: item.pdfBlobUrl,
+      blobUrl,
       reportId: item.reportId,
       generatedBy: item.generatedBy,
     });
@@ -320,8 +388,9 @@ export function DailyWorkReportsView() {
   };
 
   const handleDownloadHistoryItem = (item: GeneratedReportHistoryItem) => {
+    const blobUrl = ensureHistoryBlobUrl(item);
     const fileName = `BunkOS_${item.reportId}_${item.bunkCode}_${item.fromDate}_to_${item.toDate}.pdf`;
-    triggerBlobDownload(item.pdfBlobUrl, fileName);
+    triggerBlobDownload(blobUrl, fileName);
   };
 
   return (
