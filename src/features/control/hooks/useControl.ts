@@ -63,9 +63,13 @@ export function useOrganizations(filter?: OrganizationFilter) {
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<Error | null>(null);
 
+  const search = filter?.search;
+  const status = filter?.status;
+  const plan = filter?.plan;
+
   const fetchOrganizations = React.useCallback(async () => {
     try {
-      const res = await controlService.getOrganizations(filter);
+      const res = await controlService.getOrganizations({ search, status, plan });
       setOrganizations(res);
       setError(null);
     } catch (err: unknown) {
@@ -73,7 +77,7 @@ export function useOrganizations(filter?: OrganizationFilter) {
     } finally {
       setIsLoading(false);
     }
-  }, [filter]);
+  }, [search, status, plan]);
 
   React.useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -114,9 +118,14 @@ export function usePlatformStations(filter?: PlatformStationFilter) {
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<Error | null>(null);
 
+  const search = filter?.search;
+  const organizationId = filter?.organizationId;
+  const status = filter?.status;
+  const city = filter?.city;
+
   const fetchStations = React.useCallback(async () => {
     try {
-      const res = await controlService.getStations(filter);
+      const res = await controlService.getStations({ search, organizationId, status, city });
       setStations(res);
       setError(null);
     } catch (err: unknown) {
@@ -124,7 +133,7 @@ export function usePlatformStations(filter?: PlatformStationFilter) {
     } finally {
       setIsLoading(false);
     }
-  }, [filter]);
+  }, [search, organizationId, status, city]);
 
   React.useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -139,9 +148,14 @@ export function usePlatformUsers(filter?: PlatformUserFilter) {
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<Error | null>(null);
 
+  const search = filter?.search;
+  const organizationId = filter?.organizationId;
+  const role = filter?.role;
+  const status = filter?.status;
+
   const fetchUsers = React.useCallback(async () => {
     try {
-      const res = await controlService.getUsers(filter);
+      const res = await controlService.getUsers({ search, organizationId, role, status });
       setUsers(res);
       setError(null);
     } catch (err: unknown) {
@@ -149,7 +163,7 @@ export function usePlatformUsers(filter?: PlatformUserFilter) {
     } finally {
       setIsLoading(false);
     }
-  }, [filter]);
+  }, [search, organizationId, role, status]);
 
   React.useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -256,9 +270,21 @@ export function useSupportIssues(filter?: SupportIssueFilter) {
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<Error | null>(null);
 
+  const search = filter?.search;
+  const organizationId = filter?.organizationId;
+  const status = filter?.status;
+  const priority = filter?.priority;
+  const category = filter?.category;
+
   const fetchIssues = React.useCallback(async () => {
     try {
-      const res = await controlService.getSupportIssues(filter);
+      const res = await controlService.getSupportIssues({
+        search,
+        organizationId,
+        status,
+        priority,
+        category,
+      });
       setIssues(res);
       setError(null);
     } catch (err: unknown) {
@@ -266,7 +292,7 @@ export function useSupportIssues(filter?: SupportIssueFilter) {
     } finally {
       setIsLoading(false);
     }
-  }, [filter]);
+  }, [search, organizationId, status, priority, category]);
 
   React.useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -292,9 +318,13 @@ export function useControlAuditLogs(filter?: PlatformAuditLogFilter) {
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<Error | null>(null);
 
+  const search = filter?.search;
+  const organizationId = filter?.organizationId;
+  const action = filter?.action;
+
   const fetchLogs = React.useCallback(async () => {
     try {
-      const res = await controlService.getAuditLogs(filter);
+      const res = await controlService.getAuditLogs({ search, organizationId, action });
       setLogs(res);
       setError(null);
     } catch (err: unknown) {
@@ -302,7 +332,7 @@ export function useControlAuditLogs(filter?: PlatformAuditLogFilter) {
     } finally {
       setIsLoading(false);
     }
-  }, [filter]);
+  }, [search, organizationId, action]);
 
   React.useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect

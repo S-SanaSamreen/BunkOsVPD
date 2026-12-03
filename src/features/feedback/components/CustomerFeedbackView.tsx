@@ -5,6 +5,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { getSubmissions, markReviewed, CustomerSubmission } from "@/lib/customerSubmissions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Star, MessageSquareWarning, RefreshCw, QrCode } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
@@ -16,15 +17,32 @@ export function CustomerFeedbackView() {
   const [filter, setFilter] = React.useState<"all" | "complaint" | "feedback">("all");
   const [showQR, setShowQR] = React.useState(false);
   const [origin, setOrigin] = React.useState("");
+  const [isLoading, setIsLoading] = React.useState(true);
 
   React.useEffect(() => {
-    setOrigin(window.location.origin);
-    getSubmissions().then((data) => setSubmissions(data));
+    let active = true;
+    getSubmissions()
+      .then((data) => {
+        if (!active) return;
+        setOrigin(window.location.origin);
+        setSubmissions(data);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function refresh() {
-    const data = await getSubmissions();
-    setSubmissions(data);
+    setIsLoading(true);
+    try {
+      const data = await getSubmissions();
+      setSubmissions(data);
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   async function handleMarkReviewed(id: string) {
@@ -82,7 +100,17 @@ export function CustomerFeedbackView() {
         ))}
       </div>
 
-      {filtered.length === 0 ? (
+      {isLoading ? (
+        <div className="flex flex-col gap-3">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="border rounded-xl p-4 bg-card space-y-2">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-3 w-48" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ))}
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="text-center py-16 text-muted-foreground text-sm">No submissions yet.</div>
       ) : (
         <div className="flex flex-col gap-3">

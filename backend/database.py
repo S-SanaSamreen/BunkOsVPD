@@ -1,18 +1,46 @@
-import os
-import httpx
 import asyncio
-from supabase import create_client, Client
+import os
+import threading
+from typing import Any
+
+import httpx
 from dotenv import load_dotenv
+from supabase import Client, create_client
 
 load_dotenv()
 
 SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.environ["SUPABASE_ANON_KEY"]
 
-# Sync client — kept for auth operations only
-supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-# Async HTTP client with connection pooling — used for all data queries
+class _ThreadLocalSupabaseProxy:
+    """Provides each FastAPI worker thread its own isolated Supabase client.
+
+    Sharing a single sync supabase-py / httpcore HTTP/2 client across worker
+    threads causes StreamError / ProtocolError 500s on parallel requests.
+    """
+
+    def __init__(self) -> None:
+        self._local = threading.local()
+
+    def _get_client(self) -> Client:
+        client = getattr(self._local, "client", None)
+        if client is None:
+            client = create_client(SUPABASE_URL, SUPABASE_KEY)
+            self._local.client = client
+        return client
+
+    def reset_current_thread_client(self) -> None:
+        if hasattr(self._local, "client"):
+            delattr(self._local, "client")
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._get_client(), name)
+
+
+supabase: Any = _ThreadLocalSupabaseProxy()
+
+# Async HTTP client with connection pooling — used for async data queries
 # Reuses TCP connections across requests (keep-alive), eliminating per-request handshake overhead
 _async_client: httpx.AsyncClient | None = None
 
@@ -30,7 +58,6 @@ async def _with_retry(coro, retries: int = 3, delay: float = 1.0):
                 continue
             raise last_error
         except Exception as e:
-            # For non-network errors, don't retry
             raise e
 
 
@@ -51,8 +78,13 @@ def get_async_client() -> httpx.AsyncClient:
     return _async_client
 
 
-async def db_select(table: str, query: str = "*", filters: dict | None = None,
-                    order: str | None = None, limit: int | None = None) -> list:
+async def db_select(
+    table: str,
+    query: str = "*",
+    filters: dict | None = None,
+    order: str | None = None,
+    limit: int | None = None,
+) -> list:
     """Async SELECT with connection reuse and retry logic."""
     client = get_async_client()
 
