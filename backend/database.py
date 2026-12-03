@@ -1,5 +1,6 @@
 import os
 import httpx
+import asyncio
 from supabase import create_client, Client
 from dotenv import load_dotenv
 
@@ -15,6 +16,24 @@ supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 # Reuses TCP connections across requests (keep-alive), eliminating per-request handshake overhead
 _async_client: httpx.AsyncClient | None = None
 
+
+async def _with_retry(coro, retries: int = 3, delay: float = 1.0):
+    """Retry a Supabase query on transient network errors."""
+    last_error = None
+    for attempt in range(retries):
+        try:
+            return await coro
+        except (httpx.ReadError, httpx.ConnectError, httpx.TimeoutException) as e:
+            last_error = e
+            if attempt < retries - 1:
+                await asyncio.sleep(delay * (attempt + 1))
+                continue
+            raise last_error
+        except Exception as e:
+            # For non-network errors, don't retry
+            raise e
+
+
 def get_async_client() -> httpx.AsyncClient:
     global _async_client
     if _async_client is None or _async_client.is_closed:
@@ -27,15 +46,16 @@ def get_async_client() -> httpx.AsyncClient:
                 "Prefer": "return=representation",
             },
             timeout=30.0,
-            limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+            limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
         )
     return _async_client
 
 
 async def db_select(table: str, query: str = "*", filters: dict | None = None,
                     order: str | None = None, limit: int | None = None) -> list:
-    """Async SELECT with connection reuse."""
+    """Async SELECT with connection reuse and retry logic."""
     client = get_async_client()
+
     params: dict = {"select": query}
     if filters:
         params.update(filters)
@@ -43,33 +63,50 @@ async def db_select(table: str, query: str = "*", filters: dict | None = None,
         params["order"] = order
     if limit:
         params["limit"] = str(limit)
-    r = await client.get(f"/{table}", params=params)
-    r.raise_for_status()
-    return r.json()
+
+    async def _query():
+        r = await client.get(f"/{table}", params=params)
+        r.raise_for_status()
+        return r.json()
+
+    return await _with_retry(_query())
 
 
 async def db_insert(table: str, data: dict | list) -> list:
-    """Async INSERT."""
+    """Async INSERT with retry logic."""
     client = get_async_client()
-    r = await client.post(f"/{table}", json=data)
-    r.raise_for_status()
-    return r.json()
+
+    async def _query():
+        r = await client.post(f"/{table}", json=data)
+        r.raise_for_status()
+        return r.json()
+
+    return await _with_retry(_query())
 
 
 async def db_update(table: str, data: dict, filters: dict) -> list:
-    """Async UPDATE."""
+    """Async UPDATE with retry logic."""
     client = get_async_client()
-    r = await client.patch(f"/{table}", json=data, params=filters)
-    r.raise_for_status()
-    return r.json()
+
+    async def _query():
+        r = await client.patch(f"/{table}", json=data, params=filters)
+        r.raise_for_status()
+        return r.json()
+
+    return await _with_retry(_query())
 
 
 async def db_upsert(table: str, data: dict | list, on_conflict: str | None = None) -> list:
-    """Async UPSERT."""
+    """Async UPSERT with retry logic."""
     client = get_async_client()
+
     headers = {}
     if on_conflict:
         headers["Prefer"] = f"return=representation,resolution=merge-duplicates,on_conflict={on_conflict}"
-    r = await client.post(f"/{table}", json=data, headers=headers)
-    r.raise_for_status()
-    return r.json()
+
+    async def _query():
+        r = await client.post(f"/{table}", json=data, headers=headers)
+        r.raise_for_status()
+        return r.json()
+
+    return await _with_retry(_query())
