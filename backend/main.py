@@ -66,6 +66,11 @@ app.include_router(control.router)
 app.include_router(insights.router)
 
 
-@app.get("/health")
+@app.api_route("/", methods=["GET", "HEAD"])
+def root():
+    return {"status": "ok", "service": "BunkOS API"}
+
+
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health():
     return {"status": "ok"}
