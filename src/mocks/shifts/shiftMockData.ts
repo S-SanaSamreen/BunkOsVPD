@@ -9,7 +9,7 @@ export const mockShifts: Shift[] = [
   {
     id: "sh-01",
     stationId: "stn-01",
-    shiftCode: "SH-20260930-M1",
+    shiftCode: "Morn · 30 Sep",
     name: "Morning Forecourt Shift",
     shiftDate: "2026-09-30",
     startTime: "06:00",
@@ -26,7 +26,7 @@ export const mockShifts: Shift[] = [
   {
     id: "sh-02",
     stationId: "stn-01",
-    shiftCode: "SH-20260930-E1",
+    shiftCode: "Eve · 30 Sep",
     name: "Evening Forecourt Shift",
     shiftDate: "2026-09-30",
     startTime: "14:00",
@@ -43,7 +43,7 @@ export const mockShifts: Shift[] = [
   {
     id: "sh-03",
     stationId: "stn-01",
-    shiftCode: "SH-20260929-E1",
+    shiftCode: "Eve · 29 Sep",
     name: "Evening Forecourt Shift",
     shiftDate: "2026-09-29",
     startTime: "14:00",
@@ -60,7 +60,7 @@ export const mockShifts: Shift[] = [
   {
     id: "sh-04",
     stationId: "stn-02",
-    shiftCode: "SH-20260930-M2",
+    shiftCode: "Morn · 30 Sep",
     name: "Morning Auto-Care Shift",
     shiftDate: "2026-09-30",
     startTime: "06:00",
@@ -77,7 +77,7 @@ export const mockShifts: Shift[] = [
   {
     id: "sh-05",
     stationId: "stn-01",
-    shiftCode: "SH-20260929-M1",
+    shiftCode: "Morn · 29 Sep",
     name: "Morning Forecourt Shift",
     shiftDate: "2026-09-29",
     startTime: "06:00",
@@ -95,7 +95,7 @@ export const mockShifts: Shift[] = [
   {
     id: "sh-06",
     stationId: "stn-01",
-    shiftCode: "SH-20260928-M1",
+    shiftCode: "Morn · 28 Sep",
     name: "Morning Forecourt Shift",
     shiftDate: "2026-09-28",
     startTime: "06:00",
@@ -114,7 +114,7 @@ export const mockShifts: Shift[] = [
   {
     id: "sh-07",
     stationId: "stn-04",
-    shiftCode: "SH-20260929-M4",
+    shiftCode: "Morn · 29 Sep",
     name: "Morning Metro Shift",
     shiftDate: "2026-09-29",
     startTime: "06:00",
@@ -133,7 +133,7 @@ export const mockShifts: Shift[] = [
   {
     id: "sh-08",
     stationId: "stn-02",
-    shiftCode: "SH-20260927-N2",
+    shiftCode: "Night · 27 Sep",
     name: "Night Outpost Shift",
     shiftDate: "2026-09-27",
     startTime: "22:00",

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useDashboardData } from "@/features/dashboard/hooks/useDashboardData";
 import { dashboardService } from "@/features/dashboard/services/dashboardService";
 import { useLubricants } from "@/features/lubricants/hooks/useLubricants";
+import { useAttendantShiftHistory } from "@/features/shifts/hooks/useAttendantShiftHistory";
+import { useSales } from "@/features/sales/hooks/useSales";
 import { formatLubricantBaseQty } from "@/features/lubricants/services/lubricantService";
 import { getTodayDateString } from "@/mocks/lubricants/lubricantMockData";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
@@ -18,7 +20,6 @@ import { StatusBadge } from "@/components/status/StatusBadge";
 import {
   Gauge,
   Clock,
-  CheckCircle2,
   Coins,
   QrCode,
   FileText,
@@ -26,6 +27,7 @@ import {
   CreditCard,
   Droplets,
   ChevronRight,
+  Send,
 } from "lucide-react";
 import { formatCurrency, formatVolume, formatMeterReading } from "@/lib/utils";
 import { ROUTES } from "@/lib/constants/routes";
@@ -38,6 +40,19 @@ export function AttendantDashboardView() {
 
   const { data, isLoading, isRefreshing, error, refresh } = useDashboardData(fetcher);
   const { summary: lubSummary } = useLubricants({ saleDate: getTodayDateString() });
+  const { activeShift } = useAttendantShiftHistory();
+  const { allReconciliations } = useSales();
+
+  const activeRecon = React.useMemo(() => {
+    if (!activeShift) return null;
+    return allReconciliations.find(r => r.shiftId === activeShift.id) || null;
+  }, [allReconciliations, activeShift]);
+
+  const cashAmt = activeRecon?.paymentBreakdown.find(b => b.method === "CASH")?.amount ?? 0;
+  const upiAmt = activeRecon?.paymentBreakdown.find(b => b.method === "UPI")?.amount ?? 0;
+  const cardAmt = activeRecon?.paymentBreakdown.find(b => b.method === "CARD")?.amount ?? 0;
+  const totalHandover = cashAmt + upiAmt + cardAmt;
+  const reconStatus = activeRecon?.status ?? null;
 
   if (isLoading) {
     return <DashboardLoadingState />;
@@ -76,7 +91,7 @@ export function AttendantDashboardView() {
       {/* 2. Top Metric KPI Grid (4 Cards) */}
       <DashboardMetricGrid metrics={kpis} columns={4} />
 
-      {/* 3. Primary Action-Oriented Cards (Opening Meters, Dispenser Status, Handover) */}
+      {/* 3. Primary Action-Oriented Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
         {/* Card 1: Assigned Nozzles & Meter Status */}
         <Card className="border-border bg-card shadow-xs">
@@ -85,7 +100,7 @@ export function AttendantDashboardView() {
               <div className="flex items-center gap-2">
                 <Gauge className="h-4 w-4 text-primary" />
                 <CardTitle className="text-sm font-semibold text-foreground">
-                  Assigned Bay & Nozzles
+                  Assigned Bay &amp; Nozzles
                 </CardTitle>
               </div>
               <Badge variant="outline" size="sm" className="font-mono">
@@ -141,14 +156,16 @@ export function AttendantDashboardView() {
               </div>
             ))}
 
-            <Button className="w-full text-xs font-semibold gap-2 mt-2">
-              <Gauge className="h-4 w-4" />
-              <span>Record Closing Meter Readings</span>
+            <Button className="w-full text-xs font-semibold gap-2 mt-2" asChild>
+              <Link href={`${ROUTES.ATTENDANT.METER_READINGS}?tab=Closing`}>
+                <Gauge className="h-4 w-4" />
+                <span>Record Closing Meter Readings</span>
+              </Link>
             </Button>
           </CardContent>
         </Card>
 
-        {/* Card 2: Shift Cash & Digital Settlement Handover */}
+        {/* Card 2: Shift Collection Handover — real data */}
         <Card className="border-border bg-card shadow-xs">
           <CardHeader className="p-4 pb-3">
             <div className="flex items-center justify-between">
@@ -158,8 +175,11 @@ export function AttendantDashboardView() {
                   Shift Collection Handover
                 </CardTitle>
               </div>
-              <Badge variant="warning" size="sm">
-                Ready for Handover
+              <Badge
+                variant={reconStatus === "Reconciled" ? "success" : reconStatus ? "info" : "warning"}
+                size="sm"
+              >
+                {reconStatus ?? "Pending"}
               </Badge>
             </div>
             <CardDescription className="text-xs text-muted-foreground">
@@ -168,71 +188,72 @@ export function AttendantDashboardView() {
           </CardHeader>
 
           <CardContent className="p-4 pt-0 space-y-3">
-            <div className="p-3.5 rounded-lg border border-border bg-muted/20 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="h-7 w-7 rounded bg-amber-100 dark:bg-amber-950/50 flex items-center justify-center text-amber-700">
-                    <Coins className="h-4 w-4" />
+            {activeRecon && reconStatus !== "Draft" ? (
+              // Payment submitted — show breakdown + total
+              <>
+                <div className="p-3.5 rounded-lg border border-border bg-muted/20 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div className="h-7 w-7 rounded bg-amber-100 dark:bg-amber-950/50 flex items-center justify-center text-amber-700">
+                        <Coins className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-semibold text-foreground">Physical Cash</p>
+                        <p className="text-[10px] text-muted-foreground">Notes and coins</p>
+                      </div>
+                    </div>
+                    <span className="font-mono text-sm font-bold text-foreground">{formatCurrency(cashAmt)}</span>
                   </div>
-                  <div>
-                    <p className="text-xs font-semibold text-foreground">Physical Cash Collection</p>
-                    <p className="text-[10px] text-muted-foreground">Count notes and coins</p>
+                  <div className="flex items-center justify-between pt-2 border-t border-border/60">
+                    <div className="flex items-center gap-2">
+                      <div className="h-7 w-7 rounded bg-sky-100 dark:bg-sky-950/50 flex items-center justify-center text-sky-700">
+                        <QrCode className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-semibold text-foreground">UPI / QR</p>
+                        <p className="text-[10px] text-muted-foreground">Digital slips</p>
+                      </div>
+                    </div>
+                    <span className="font-mono text-sm font-bold text-foreground">{formatCurrency(upiAmt)}</span>
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-border/60">
+                    <div className="flex items-center gap-2">
+                      <div className="h-7 w-7 rounded bg-violet-100 dark:bg-violet-950/50 flex items-center justify-center text-violet-700">
+                        <CreditCard className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-semibold text-foreground">Card / POS</p>
+                        <p className="text-[10px] text-muted-foreground">Debit &amp; credit swipes</p>
+                      </div>
+                    </div>
+                    <span className="font-mono text-sm font-bold text-foreground">{formatCurrency(cardAmt)}</span>
                   </div>
                 </div>
-                <span className="font-mono text-sm font-bold text-foreground">
-                  {formatCurrency(data.dutyAssignment.totalCashCollected)}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-border/60">
-                <div className="flex items-center gap-2">
-                  <div className="h-7 w-7 rounded bg-sky-100 dark:bg-sky-950/50 flex items-center justify-center text-sky-700">
-                    <QrCode className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-foreground">UPI / QR Digital Slips</p>
-                    <p className="text-[10px] text-muted-foreground">Auto reconciled with gateway</p>
-                  </div>
+                <div className="p-3 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800/60 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">Total Shift Revenue:</span>
+                  <span className="text-base font-bold font-mono text-emerald-800 dark:text-emerald-300">{formatCurrency(totalHandover)}</span>
                 </div>
-                <span className="font-mono text-sm font-bold text-foreground">
-                  {formatCurrency(data.dutyAssignment.totalUpiCollected)}
-                </span>
+              </>
+            ) : (
+              // No payment yet — prompt to enter
+              <div className="flex flex-col items-center justify-center py-8 gap-2 text-center">
+                <Coins className="h-8 w-8 text-muted-foreground/40" />
+                <p className="text-sm font-medium text-muted-foreground">No payment recorded yet</p>
+                <p className="text-xs text-muted-foreground">Submit payment in Shift Work to see collections here.</p>
               </div>
+            )}
 
-              <div className="flex items-center justify-between pt-2 border-t border-border/60">
-                <div className="flex items-center gap-2">
-                  <div className="h-7 w-7 rounded bg-violet-100 dark:bg-violet-950/50 flex items-center justify-center text-violet-700">
-                    <CreditCard className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-foreground">Card / POS Collection</p>
-                    <p className="text-[10px] text-muted-foreground">Debit & credit card swipes</p>
-                  </div>
-                </div>
-                <span className="font-mono text-sm font-bold text-foreground">
-                  {formatCurrency(data.dutyAssignment.totalCardCollected)}
-                </span>
-              </div>
-            </div>
-
-            <div className="p-3 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800/60 flex items-center justify-between">
-              <span className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">
-                Total Shift Revenue:
-              </span>
-              <span className="text-base font-bold font-mono text-emerald-800 dark:text-emerald-300">
-                {formatCurrency(data.dutyAssignment.totalCashCollected + data.dutyAssignment.totalUpiCollected + data.dutyAssignment.totalCardCollected)}
-              </span>
-            </div>
-
-            <Button variant="default" className="w-full text-xs font-semibold gap-2">
-              <CheckCircle2 className="h-4 w-4" />
-              <span>Submit Shift Handover to Manager</span>
+            <Button variant="default" className="w-full text-xs font-semibold gap-2" asChild>
+              <Link href={`${ROUTES.ATTENDANT.METER_READINGS}?tab=Submit`}>
+                <Send className="h-4 w-4" />
+                <span>Submit Shift Handover to Manager</span>
+              </Link>
             </Button>
           </CardContent>
         </Card>
       </div>
 
-      {/* 3.5 Lubricants Sales Quick Module (Opening & Closing Stock) */}
+      {/* 3.5 Lubricants Sales Quick Module */}
       <Card className="border-border bg-card shadow-xs">
         <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
@@ -276,14 +297,13 @@ export function AttendantDashboardView() {
 
       {/* 4. Recent Customer Slips & Shift Alerts */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
-        {/* Recent Slips */}
         <div className="md:col-span-2">
           <Card className="border-border bg-card shadow-xs">
             <CardHeader className="p-4 pb-2">
               <div className="flex items-center gap-2">
                 <FileText className="h-4 w-4 text-primary" />
                 <CardTitle className="text-sm font-semibold text-foreground">
-                  Recent Digital Receipts & Slips
+                  Recent Digital Receipts &amp; Slips
                 </CardTitle>
               </div>
             </CardHeader>
@@ -300,7 +320,6 @@ export function AttendantDashboardView() {
                         {slip.time} {slip.vehicleNo && `• ${slip.vehicleNo}`}
                       </span>
                     </div>
-
                     <div className="text-right">
                       <p className="font-mono text-xs font-bold text-foreground">{formatCurrency(slip.amount)}</p>
                       <p className="text-[10px] text-muted-foreground font-mono">{formatVolume(slip.volumeLitres)} {slip.fuelGrade}</p>
@@ -312,7 +331,6 @@ export function AttendantDashboardView() {
           </Card>
         </div>
 
-        {/* Shift Reminders */}
         <div>
           <Card className="border-border bg-card shadow-xs">
             <CardHeader className="p-4 pb-2">

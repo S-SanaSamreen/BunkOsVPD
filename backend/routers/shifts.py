@@ -69,9 +69,25 @@ def get_shift(shift_id: str):
 @router.post("")
 def create_shift(body: dict):
     now = datetime.utcnow().isoformat()
-    date_compact = body["shiftDate"].replace("-", "")
-    import random
-    code = f"SH-{date_compact}-{random.randint(100, 999)}"
+    # Friendly shift code: e.g. "Morn · 30 Sep" or "Eve · 30 Sep"
+    shift_name: str = body.get("name", "").strip()
+    start_time: str = body.get("startTime", "00:00")
+    shift_date: str = body.get("shiftDate", "")
+    try:
+        dt = datetime.strptime(shift_date, "%Y-%m-%d")
+        date_label = dt.strftime("%d %b")  # e.g. "30 Sep"
+    except Exception:
+        date_label = shift_date
+    hour = int(start_time.split(":")[0]) if ":" in start_time else 0
+    if hour < 12:
+        period = "Morn"
+    elif hour < 17:
+        period = "Aftn"
+    elif hour < 21:
+        period = "Eve"
+    else:
+        period = "Night"
+    code = f"{period} · {date_label}"
     row = {
         "id": f"sh-{int(datetime.utcnow().timestamp() * 1000)}",
         "station_id": body["stationId"],
