@@ -42,19 +42,19 @@ export function ReportsManagementView() {
         onApply={refresh}
       />
       
-      {loading ? (
+      {loading || !dataset ? (
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[1, 2, 3, 4].map(i => <div key={i} className="h-24 bg-muted/50 animate-pulse rounded-xl" />)}
           </div>
           <div className="h-64 bg-muted/50 animate-pulse rounded-xl mt-4" />
         </div>
-      ) : dataset ? (
+      ) : (
         <div className="space-y-6">
           <ReportSummaryCards metrics={dataset.metrics} />
           <ReportTable dataset={dataset} />
         </div>
-      ) : null}
+      )}
     </div>
   );
 }

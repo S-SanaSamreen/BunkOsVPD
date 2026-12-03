@@ -13,6 +13,7 @@ import { Shift } from "@/types/shift";
 import { FuelPrice } from "@/types/fuel-price";
 import { formatCurrency } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -125,19 +126,35 @@ async function buildShiftRows(
 export function ShiftReconciliationView({ stationId = "stn-01" }: { stationId?: string }) {
   const [rows, setRows] = React.useState<ShiftRow[]>([]);
   const [expandedShift, setExpandedShift] = React.useState<string | null>(null);
+  const [isLoading, setIsLoading] = React.useState<boolean>(true);
+  const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
+    let active = true;
     Promise.all([
       meterReadingService.getReadings({ stationId }),
       salesService.getReconciliations({ stationId }),
       shiftService.getShifts({ stationId }),
       fuelPriceService.getStationFuelPrices(stationId),
-    ]).then(([readings, reconciliations, shifts, prices]) =>
-      buildShiftRows(stationId, readings, reconciliations, shifts, prices).then((built) => {
-        setRows(built);
-        setExpandedShift((prev) => prev ?? built[0]?.shiftId ?? null);
+    ])
+      .then(([readings, reconciliations, shifts, prices]) =>
+        buildShiftRows(stationId, readings, reconciliations, shifts, prices).then((built) => {
+          if (!active) return;
+          setRows(built);
+          setExpandedShift((prev) => prev ?? built[0]?.shiftId ?? null);
+          setError(null);
+        })
+      )
+      .catch((err: unknown) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : "Failed to load shift reconciliation data.");
       })
-    );
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [stationId]);
 
   const exceptions = rows.filter((r) => r.hasException).length;
@@ -163,21 +180,36 @@ export function ShiftReconciliationView({ stationId = "stn-01" }: { stationId?: 
       />
 
       <div className="space-y-3">
-        {rows.map((shift) => (
-          <ShiftCard
-            key={shift.shiftId}
-            shift={shift}
-            expanded={expandedShift === shift.shiftId}
-            onToggle={() =>
-              setExpandedShift(expandedShift === shift.shiftId ? null : shift.shiftId)
-            }
-          />
-        ))}
-
-        {rows.length === 0 && (
-          <div className="text-center py-16 text-muted-foreground text-sm border rounded-lg">
-            No shift data found for this station.
+        {isLoading ? (
+          Array.from({ length: 3 }).map((_, idx) => (
+            <div key={idx} className="border rounded-xl bg-card p-4 space-y-3">
+              <Skeleton className="h-5 w-48" />
+              <Skeleton className="h-16 w-full" />
+            </div>
+          ))
+        ) : error ? (
+          <div className="text-center py-12 text-rose-600 dark:text-rose-400 text-sm border border-rose-500/30 rounded-lg bg-rose-500/5">
+            {error}
           </div>
+        ) : (
+          <>
+            {rows.map((shift) => (
+              <ShiftCard
+                key={shift.shiftId}
+                shift={shift}
+                expanded={expandedShift === shift.shiftId}
+                onToggle={() =>
+                  setExpandedShift(expandedShift === shift.shiftId ? null : shift.shiftId)
+                }
+              />
+            ))}
+
+            {rows.length === 0 && (
+              <div className="text-center py-16 text-muted-foreground text-sm border rounded-lg">
+                No shift data found for this station.
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>

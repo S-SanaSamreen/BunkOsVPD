@@ -30,6 +30,16 @@ export interface ApiFetchOptions extends RequestInit {
   skipAuth?: boolean;
 }
 
+const RETRY_DELAYS_MS = [250, 600];
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRetryableStatus(status: number): boolean {
+  return status === 500 || status === 502 || status === 503 || status === 504;
+}
+
 export async function apiFetch<T>(
   endpoint: string,
   options: ApiFetchOptions = {}
@@ -54,31 +64,55 @@ export async function apiFetch<T>(
     }
   }
 
-  const res = await fetch(`${baseUrl}${normalizedPath}`, {
-    ...rest,
-    headers,
-  });
+  const method = (rest.method || "GET").toUpperCase();
+  const canRetry = method === "GET" || method === "HEAD";
+  const maxAttempts = canRetry ? RETRY_DELAYS_MS.length + 1 : 1;
 
-  if (!res.ok) {
-    let message = `API error (${res.status}): ${res.statusText}`;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      const errBody = await res.json();
-      if (typeof errBody?.detail === "string") {
-        message = errBody.detail;
-      } else if (typeof errBody?.message === "string") {
-        message = errBody.message;
+      const res = await fetch(`${baseUrl}${normalizedPath}`, {
+        ...rest,
+        headers,
+      });
+
+      if (!res.ok) {
+        if (canRetry && isRetryableStatus(res.status) && attempt < maxAttempts - 1) {
+          await wait(RETRY_DELAYS_MS[attempt]);
+          continue;
+        }
+
+        let message = `API error (${res.status}): ${res.statusText}`;
+        try {
+          const errBody = await res.json();
+          if (typeof errBody?.detail === "string") {
+            message = errBody.detail;
+          } else if (typeof errBody?.message === "string") {
+            message = errBody.message;
+          }
+        } catch {
+          // Ignore non-JSON error body
+        }
+        throw new ApiError(message, res.status);
       }
-    } catch {
-      // Ignore non-JSON error body
+
+      if (res.status === 204) {
+        return undefined as T;
+      }
+
+      return res.json() as Promise<T>;
+    } catch (err) {
+      if (err instanceof ApiError) {
+        throw err;
+      }
+      if (canRetry && attempt < maxAttempts - 1) {
+        await wait(RETRY_DELAYS_MS[attempt]);
+        continue;
+      }
+      throw err;
     }
-    throw new ApiError(message, res.status);
   }
 
-  if (res.status === 204) {
-    return undefined as T;
-  }
-
-  return res.json() as Promise<T>;
+  throw new ApiError("Request failed after retries.", 503);
 }
 
 export interface ApiClientConfig {
