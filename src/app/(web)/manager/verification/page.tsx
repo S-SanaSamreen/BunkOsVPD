@@ -1,21 +1,38 @@
 "use client";
 
+import * as React from "react";
+import { CheckSquare, AlertTriangle } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
+import { AuthGuard } from "@/components/auth/AuthGuard";
+import { ManagerTabbedWorkspace } from "@/features/dashboard/manager/ManagerTabbedWorkspace";
 import { AttendantVerificationView } from "@/features/attendant-verification/components/AttendantVerificationView";
+import { VarianceManagementView } from "@/features/variance-management/components/VarianceManagementView";
 
 export default function ManagerVerificationPage() {
   return (
-    <AppShell>
-      <div className="p-4 sm:p-6 md:p-8 w-full max-w-7xl mx-auto space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Attendant Verification</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Review and verify operational submissions from pump attendants.
-          </p>
-        </div>
-        
-        <AttendantVerificationView />
-      </div>
+    <AppShell initialRole="STATION_MANAGER">
+      <AuthGuard requiredRole="STATION_MANAGER">
+        <ManagerTabbedWorkspace
+          title="Verification & Exceptions"
+          description="Verify or return attendant submissions and investigate and resolve operational variances."
+          basePath="/manager/verification"
+          defaultTab="attendants"
+          tabs={[
+            {
+              value: "attendants",
+              label: "Attendant Verification",
+              icon: <CheckSquare className="h-3.5 w-3.5" />,
+              content: <AttendantVerificationView />,
+            },
+            {
+              value: "variances",
+              label: "Variance Management",
+              icon: <AlertTriangle className="h-3.5 w-3.5" />,
+              content: <VarianceManagementView />,
+            },
+          ]}
+        />
+      </AuthGuard>
     </AppShell>
   );
 }
