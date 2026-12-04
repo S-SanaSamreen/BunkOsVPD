@@ -40,7 +40,7 @@ function AppShellInner({
       </Sheet>
 
       {/* Main Content Layout */}
-      <div className="flex flex-1 flex-col min-w-0 overflow-x-hidden">
+      <div className="flex flex-1 flex-col min-w-0 overflow-x-clip">
         <Topbar />
         <main
           className={cn(
