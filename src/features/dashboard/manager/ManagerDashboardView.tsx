@@ -24,18 +24,9 @@ import {
   Users,
   CheckCircle2,
   Clock,
-  Gauge,
-  FileCheck2,
-  Wrench,
-  AlertTriangle,
-  CheckSquare,
-  Layers,
   BarChart3,
   ChevronRight,
   ExternalLink,
-  Ruler,
-  IndianRupee,
-  Package,
 } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { ROUTES } from "@/lib/constants/routes";
@@ -70,19 +61,6 @@ export function ManagerDashboardView() {
     data.metrics.dipVariance,
   ];
 
-  const quickActions = [
-    { label: "Dip Readings", href: ROUTES.MANAGER.DIP_READINGS, icon: Ruler },
-    { label: "Price Update", href: ROUTES.MANAGER.FUEL_PRICES, icon: IndianRupee },
-    { label: "Dispensers", href: ROUTES.MANAGER.DISPENSERS, icon: Gauge },
-    { label: "Lubricants", href: ROUTES.MANAGER.LUBRICANTS, icon: Package },
-    { label: "Compliance", href: ROUTES.MANAGER.COMPLIANCE, icon: FileCheck2 },
-    { label: "Maintenance", href: ROUTES.MANAGER.MAINTENANCE, icon: Wrench },
-    { label: "Variances", href: ROUTES.MANAGER.VARIANCES, icon: AlertTriangle },
-    { label: "Verification", href: ROUTES.MANAGER.VERIFICATION, icon: CheckSquare },
-    { label: "Reports", href: ROUTES.MANAGER.REPORTS, icon: Layers },
-    { label: "Pump Attendants", href: ROUTES.MANAGER.ATTENDANTS, icon: Users },
-  ];
-
   return (
     <div className="space-y-6 select-none">
       {/* 1. Header with Active Shift Banner */}
@@ -101,38 +79,7 @@ export function ManagerDashboardView() {
         }
       />
 
-      {/* 2. Quick Actions Toolbar */}
-      <div className="bg-card p-3 rounded-lg border border-border shadow-xs">
-        <div className="flex items-center justify-between gap-2 mb-2 px-1">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            Operational Quick Actions
-          </span>
-          <span className="text-[10px] text-muted-foreground">
-            Direct navigation across station modules
-          </span>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-5 xl:grid-cols-5 gap-2.5">
-          {quickActions.map((action) => {
-            const Icon = action.icon;
-            return (
-              <Button
-                key={action.label}
-                variant="outline"
-                size="sm"
-                asChild
-                className="h-9 px-3 text-xs justify-start gap-2 bg-background hover:bg-muted/60 transition-colors whitespace-nowrap overflow-hidden"
-              >
-                <Link href={action.href}>
-                  <Icon className="h-3.5 w-3.5 text-primary shrink-0" />
-                  <span className="truncate" title={action.label}>{action.label}</span>
-                </Link>
-              </Button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 3. Top Metric KPI Grid */}
+      {/* 2. Top Metric KPI Grid */}
       <DashboardMetricGrid metrics={kpis} columns={6} />
 
       {/* 4. Domain Operations Overview Cards */}

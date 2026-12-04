@@ -213,8 +213,8 @@ export function ManagerPumpAttendantsView() {
   return (
     <div className="space-y-6 pb-20 select-none">
       <PageHeader
-        title="Pump Attendants"
-        description={`Station roster, active shift assignments, and verification readiness for ${stationName}.`}
+        title="Staff Management"
+        description={`Station attendant profiles, active shift assignments, and verification readiness for ${stationName}.`}
         actions={
           <div className="flex items-center gap-2">
             <Button
