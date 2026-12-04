@@ -15,7 +15,7 @@ import {
 import { FuelStation } from "@/types/station";
 import { Shift } from "@/types/shift";
 import { ManagedUser } from "@/types/user";
-import { salesService } from "../services/salesService";
+import { salesService, getReconciliationCategory } from "../services/salesService";
 import { stationService } from "@/features/stations/services/stationService";
 import { shiftService } from "@/features/shifts/services/shiftService";
 import { userService } from "@/features/users/services/userService";
@@ -247,6 +247,12 @@ export function useSales() {
       result = result.filter((r) => r.status === statusFilter);
     }
 
+    if (fuelTypeFilter === "LUBRICANTS") {
+      result = result.filter((r) => getReconciliationCategory(r) === "Lubricants");
+    } else if (fuelTypeFilter === "FUEL") {
+      result = result.filter((r) => getReconciliationCategory(r) !== "Lubricants");
+    }
+
     if (dateFilter.trim()) {
       result = result.filter((r) => r.createdAt.startsWith(dateFilter));
     }
@@ -304,6 +310,7 @@ export function useSales() {
     stationFilter,
     shiftFilter,
     statusFilter,
+    fuelTypeFilter,
     dateFilter,
     searchQuery,
     sortField,
@@ -326,10 +333,10 @@ export function useSales() {
     }
   };
 
-  const submitShiftReconciliation = async (shiftId: string) => {
+  const submitShiftReconciliation = async (shiftId: string, scope?: "fuel" | "lubricants") => {
     setIsMutating(true);
     try {
-      const res = await salesService.submitShiftReconciliation(shiftId);
+      const res = await salesService.submitShiftReconciliation(shiftId, scope);
       await fetchData();
       return res;
     } finally {
@@ -348,11 +355,11 @@ export function useSales() {
     }
   };
 
-  const reconcileShift = async (shiftId: string, notes?: string) => {
+  const reconcileShift = async (shiftId: string, notes?: string, reconciliationId?: string) => {
     setIsMutating(true);
     try {
       const reconcilerId = authUser?.id || "usr-mgr-01";
-      const res = await salesService.reconcileShift(shiftId, reconcilerId, notes);
+      const res = await salesService.reconcileShift(shiftId, reconcilerId, notes, reconciliationId);
       await fetchData();
       return res;
     } finally {
@@ -360,10 +367,10 @@ export function useSales() {
     }
   };
 
-  const returnReconciliation = async (shiftId: string, reason: string) => {
+  const returnReconciliation = async (shiftId: string, reason: string, reconciliationId?: string) => {
     setIsMutating(true);
     try {
-      const res = await salesService.returnReconciliation(shiftId, reason);
+      const res = await salesService.returnReconciliation(shiftId, reason, reconciliationId);
       await fetchData();
       return res;
     } finally {
@@ -404,6 +411,7 @@ export function useSales() {
     sortDirection,
     handleSort,
     refetch: fetchData,
+    getShiftExpected: salesService.getShiftExpected.bind(salesService),
     saveSalesAndPayment,
     submitShiftReconciliation,
     beginReconciliation,

@@ -27,6 +27,8 @@ import { FuelStation } from "@/types/station";
 import { Shift } from "@/types/shift";
 import { ManagedUser } from "@/types/user";
 import { PaymentBreakdown } from "./PaymentBreakdown";
+import { ReconciliationCategoryBadge } from "./ReconciliationStatusBadge";
+import { getReconciliationCategory } from "../services/salesService";
 
 interface ReconciliationDialogProps {
   open: boolean;
@@ -35,8 +37,8 @@ interface ReconciliationDialogProps {
   stationMap: Map<string, FuelStation>;
   shiftMap: Map<string, Shift>;
   userMap: Map<string, ManagedUser>;
-  onReconcile: (shiftId: string, notes?: string) => Promise<unknown>;
-  onReturn: (shiftId: string, reason: string) => Promise<unknown>;
+  onReconcile: (shiftId: string, notes?: string, reconciliationId?: string) => Promise<unknown>;
+  onReturn: (shiftId: string, reason: string, reconciliationId?: string) => Promise<unknown>;
 }
 
 interface InnerReconciliationContentProps {
@@ -44,8 +46,8 @@ interface InnerReconciliationContentProps {
   stationMap: Map<string, FuelStation>;
   shiftMap: Map<string, Shift>;
   userMap: Map<string, ManagedUser>;
-  onReconcile: (shiftId: string, notes?: string) => Promise<unknown>;
-  onReturn: (shiftId: string, reason: string) => Promise<unknown>;
+  onReconcile: (shiftId: string, notes?: string, reconciliationId?: string) => Promise<unknown>;
+  onReturn: (shiftId: string, reason: string, reconciliationId?: string) => Promise<unknown>;
   onClose: () => void;
 }
 
@@ -89,9 +91,9 @@ function InnerReconciliationContent({
     setIsSubmitting(true);
     try {
       if (actionType === "RECONCILE") {
-        await onReconcile(reconciliation.shiftId, notes.trim() || undefined);
+        await onReconcile(reconciliation.shiftId, notes.trim() || undefined, reconciliation.id);
       } else {
-        await onReturn(reconciliation.shiftId, notes.trim());
+        await onReturn(reconciliation.shiftId, notes.trim(), reconciliation.id);
       }
       onClose();
     } catch (err: unknown) {
@@ -113,9 +115,12 @@ function InnerReconciliationContent({
               {station?.name || reconciliation.stationId}
             </span>
           </div>
-          <span className="font-mono font-bold text-primary">
-            {shift?.shiftCode || reconciliation.shiftId}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="font-mono font-bold text-primary">
+              {shift?.shiftCode || reconciliation.shiftId}
+            </span>
+            <ReconciliationCategoryBadge reconciliation={reconciliation} />
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2 text-muted-foreground">
@@ -287,11 +292,14 @@ export function ReconciliationDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base font-bold">
             <Scale className="h-5 w-5 text-primary" />
-            Shift Reconciliation Sign-off
+            {getReconciliationCategory(reconciliation) === "Lubricants"
+              ? "Lubricants Reconciliation Sign-off"
+              : "Shift Reconciliation Sign-off"}
           </DialogTitle>
           <DialogDescription className="text-xs">
-            Review shift fuel sales, tender collections, and approve reconciliation or return for
-            discrepancy resolution.
+            {getReconciliationCategory(reconciliation) === "Lubricants"
+              ? "Review shift lubricant sales, tender collections, and approve reconciliation or return for discrepancy resolution."
+              : "Review shift fuel sales, tender collections, and approve reconciliation or return for discrepancy resolution."}
           </DialogDescription>
         </DialogHeader>
 
