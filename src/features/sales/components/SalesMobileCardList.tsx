@@ -12,7 +12,10 @@ import {
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ReconciliationStatusBadge } from "./ReconciliationStatusBadge";
+import {
+  ReconciliationStatusBadge,
+  ReconciliationCategoryBadge,
+} from "./ReconciliationStatusBadge";
 import { PaymentReconciliation } from "@/types/sales";
 import { FuelStation } from "@/types/station";
 import { Shift } from "@/types/shift";
@@ -81,9 +84,12 @@ export function SalesMobileCardList({
                     <Scale className="h-5 w-5" />
                   </div>
                   <div>
-                    <h4 className="font-semibold text-sm text-foreground leading-tight">
-                      {shift?.shiftCode || rec.shiftId}
-                    </h4>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <h4 className="font-semibold text-sm text-foreground leading-tight">
+                        {shift?.shiftCode || rec.shiftId}
+                      </h4>
+                      <ReconciliationCategoryBadge reconciliation={rec} />
+                    </div>
                     <p className="text-[11px] text-muted-foreground">
                       {station?.name || rec.stationId}
                     </p>

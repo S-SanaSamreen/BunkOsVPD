@@ -47,6 +47,8 @@ export function SalesManagementView({ forcedRole }: SalesManagementViewProps) {
     setShiftFilter,
     statusFilter,
     setStatusFilter,
+    fuelTypeFilter,
+    setFuelTypeFilter,
     dateFilter,
     setDateFilter,
     sortField,
@@ -90,12 +92,12 @@ export function SalesManagementView({ forcedRole }: SalesManagementViewProps) {
     await saveSalesAndPayment(data);
   };
 
-  const handleReconcileShift = async (shiftId: string, notes?: string) => {
-    await reconcileShift(shiftId, notes);
+  const handleReconcileShift = async (shiftId: string, notes?: string, reconciliationId?: string) => {
+    await reconcileShift(shiftId, notes, reconciliationId);
   };
 
-  const handleReturnReconciliation = async (shiftId: string, reason: string) => {
-    await returnReconciliation(shiftId, reason);
+  const handleReturnReconciliation = async (shiftId: string, reason: string, reconciliationId?: string) => {
+    await returnReconciliation(shiftId, reason, reconciliationId);
   };
 
   const isAttendant = role === "PUMP_OPERATOR";
@@ -167,6 +169,8 @@ export function SalesManagementView({ forcedRole }: SalesManagementViewProps) {
         onSearchChange={setSearchQuery}
         statusFilter={statusFilter}
         onStatusFilterChange={setStatusFilter}
+        categoryFilter={fuelTypeFilter}
+        onCategoryFilterChange={setFuelTypeFilter}
         stationFilter={stationFilter}
         onStationFilterChange={setStationFilter}
         shiftFilter={shiftFilter}
@@ -195,6 +199,7 @@ export function SalesManagementView({ forcedRole }: SalesManagementViewProps) {
           stationFilter !== "ALL" ||
           shiftFilter !== "ALL" ||
           statusFilter !== "ALL" ||
+          fuelTypeFilter !== "ALL" ||
           dateFilter ? (
             <EmptyState
               icon={SearchX}
@@ -206,6 +211,7 @@ export function SalesManagementView({ forcedRole }: SalesManagementViewProps) {
                 setStationFilter("ALL");
                 setShiftFilter("ALL");
                 setStatusFilter("ALL");
+                setFuelTypeFilter("ALL");
                 setDateFilter("");
               }}
             />

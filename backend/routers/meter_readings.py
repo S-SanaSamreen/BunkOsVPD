@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException
 from typing import Optional
 from datetime import datetime
 from database import supabase
+from routers.reconciliations import refresh_draft_reconciliation_expected
 
 router = APIRouter(prefix="/meter-readings", tags=["meter-readings"])
 
@@ -92,6 +93,8 @@ def save_shift_readings(body: dict):
             }
             inserted = supabase.table("meter_readings").insert(new_row).execute()
             results.append(inserted.data[0])
+    if body.get("shiftId"):
+        refresh_draft_reconciliation_expected(body["shiftId"], body.get("stationId"))
     return results
 
 

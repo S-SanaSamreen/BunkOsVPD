@@ -9,12 +9,18 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { ReconciliationStatusBadge } from "./ReconciliationStatusBadge";
+import {
+  ReconciliationStatusBadge,
+  ReconciliationCategoryBadge,
+} from "./ReconciliationStatusBadge";
 import { PaymentBreakdown } from "./PaymentBreakdown";
 import {
   PaymentReconciliation,
   SaleRecord,
 } from "@/types/sales";
+import { LubricantSaleEntry } from "@/types/lubricants";
+import { lubricantService, formatLubricantEntryQty } from "@/features/lubricants/services/lubricantService";
+import { getReconciliationCategory } from "../services/salesService";
 import { FuelStation } from "@/types/station";
 import { Shift } from "@/types/shift";
 import { ManagedUser } from "@/types/user";
@@ -27,6 +33,7 @@ import {
   Calendar,
   Scale,
   Fuel,
+  Droplets,
   AlertCircle,
   CheckCircle2,
 } from "lucide-react";
@@ -56,6 +63,27 @@ export function SalesDetailsSheet({
   onEditSales,
   userRole,
 }: SalesDetailsSheetProps) {
+  const [lubEntries, setLubEntries] = React.useState<LubricantSaleEntry[]>([]);
+  const isLubricantsRec = !!reconciliation && getReconciliationCategory(reconciliation) === "Lubricants";
+  const recStationId = reconciliation?.stationId;
+  const recShiftId = reconciliation?.shiftId;
+
+  React.useEffect(() => {
+    if (!open || !recStationId || !recShiftId || !isLubricantsRec) return;
+    let active = true;
+    lubricantService
+      .getEntries({ stationId: recStationId, shiftId: recShiftId })
+      .then((items) => {
+        if (active) setLubEntries(items);
+      })
+      .catch(() => {
+        if (active) setLubEntries([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, recStationId, recShiftId, isLubricantsRec]);
+
   if (!reconciliation) return null;
 
   const station = stationMap.get(reconciliation.stationId);
@@ -105,15 +133,18 @@ export function SalesDetailsSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
         <SheetHeader className="pb-4 border-b">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-mono text-muted-foreground">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-mono text-muted-foreground truncate">
               ID: {reconciliation.id}
             </span>
-            <ReconciliationStatusBadge status={reconciliation.status} />
+            <div className="flex items-center gap-1.5 shrink-0">
+              <ReconciliationCategoryBadge reconciliation={reconciliation} />
+              <ReconciliationStatusBadge status={reconciliation.status} />
+            </div>
           </div>
           <SheetTitle className="text-lg font-bold flex items-center gap-2">
             <Scale className="h-5 w-5 text-primary" />
-            Shift Sales & Payment Reconciliation
+            {isLubricantsRec ? "Lubricant Sales & Payment Reconciliation" : "Shift Sales & Payment Reconciliation"}
           </SheetTitle>
           <SheetDescription className="text-xs">
             Detailed inspection of fuel sales value, tender collections, and reconciliation variance.
@@ -170,6 +201,35 @@ export function SalesDetailsSheet({
             breakdown={reconciliation.paymentBreakdown}
             totalCollected={reconciliation.recordedAmount}
           />
+
+          {/* Itemized Lubricant Sales Breakdown */}
+          {isLubricantsRec && lubEntries.length > 0 && (
+            <div className="rounded-lg border bg-card p-3.5 space-y-3">
+              <h4 className="font-semibold text-xs text-foreground uppercase tracking-wider flex items-center gap-1.5">
+                <Droplets className="h-3.5 w-3.5 text-amber-600" />
+                Sold Lubricant Items ({lubEntries.length})
+              </h4>
+              <div className="space-y-2">
+                {lubEntries.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between rounded-md bg-muted/30 p-2.5 text-xs border"
+                  >
+                    <div>
+                      <span className="font-semibold text-foreground">{item.productName}</span>
+                      <div className="text-[11px] text-muted-foreground font-mono">
+                        {item.packLabel} • Open {item.openingQty} / Close {item.closingQty} • Sold{" "}
+                        {formatLubricantEntryQty(item)} @ ₹{item.unitRate}
+                      </div>
+                    </div>
+                    <div className="font-mono font-bold text-foreground">
+                      {formatCurrency(item.totalAmount)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Itemized Fuel Sales Breakdown */}
           {matchingSales.length > 0 && (

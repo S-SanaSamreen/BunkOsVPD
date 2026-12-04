@@ -29,7 +29,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
-import { ReconciliationStatusBadge } from "./ReconciliationStatusBadge";
+import {
+  ReconciliationStatusBadge,
+  ReconciliationCategoryBadge,
+} from "./ReconciliationStatusBadge";
 import {
   PaymentReconciliation,
   SalesSortField,
@@ -186,15 +189,13 @@ export function SalesTable({
                 >
                   {/* Shift & Station */}
                   <TableCell className="font-medium" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex flex-col gap-0.5">
-                      <div className="flex items-center gap-1.5">
+                    <div className="flex flex-col gap-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <Scale className="h-3.5 w-3.5 text-primary shrink-0" />
                         <span className="font-mono font-bold text-xs text-primary">
                           {shift?.shiftCode || rec.shiftId}
                         </span>
-                        {shift?.name && (
-                          <span className="text-xs text-muted-foreground">({shift.name})</span>
-                        )}
+                        <ReconciliationCategoryBadge reconciliation={rec} />
                       </div>
                       <div className="flex items-center gap-1.5 text-xs text-muted-foreground pl-5">
                         <Building2 className="h-3 w-3 shrink-0" />

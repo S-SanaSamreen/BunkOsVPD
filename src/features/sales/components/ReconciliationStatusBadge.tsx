@@ -1,7 +1,38 @@
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
-import { ReconciliationStatus } from "@/types/sales";
-import { Clock, FileEdit, RotateCcw, ShieldCheck } from "lucide-react";
+import { PaymentReconciliation, ReconciliationStatus } from "@/types/sales";
+import { getReconciliationCategory } from "../services/salesService";
+import { Clock, Droplets, FileEdit, Fuel, RotateCcw, ShieldCheck } from "lucide-react";
+
+export function ReconciliationCategoryBadge({
+  reconciliation,
+  className = "",
+}: {
+  reconciliation: Pick<PaymentReconciliation, "id" | "salesRecordIds">;
+  className?: string;
+}) {
+  const category = getReconciliationCategory(reconciliation);
+  if (category === "Lubricants") {
+    return (
+      <Badge
+        variant="outline"
+        className={`border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300 gap-1 font-medium text-[10px] px-1.5 py-0 ${className}`}
+      >
+        <Droplets className="h-3 w-3" />
+        Lubricants
+      </Badge>
+    );
+  }
+  return (
+    <Badge
+      variant="outline"
+      className={`border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300 gap-1 font-medium text-[10px] px-1.5 py-0 ${className}`}
+    >
+      <Fuel className="h-3 w-3" />
+      {category === "Fuel" ? "Fuel" : "Fuel & Shift"}
+    </Badge>
+  );
+}
 
 interface ReconciliationStatusBadgeProps {
   status: ReconciliationStatus;
