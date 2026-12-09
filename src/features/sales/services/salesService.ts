@@ -1,6 +1,5 @@
 import { PaymentReconciliation, PaymentBreakdownItem, SalesFormData, SalesFilter, SalesSummaryMetrics, SaleRecord, ShiftExpectedBreakdown } from "@/types/sales";
-
-const API = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
+import { apiFetch } from "@/lib/api/client";
 
 export type ReconciliationCategory = "Lubricants" | "Fuel" | "Shift";
 
@@ -53,12 +52,7 @@ function toReconciliation(row: Record<string, unknown>): PaymentReconciliation {
 }
 
 async function api(path: string, options?: RequestInit) {
-  const res = await fetch(`${API}${path}`, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
-  if (!res.ok) throw new Error(`API error: ${res.status}`);
-  return res.json();
+  return apiFetch<any>(path, options);
 }
 
 class FastAPISalesService implements ISalesService {

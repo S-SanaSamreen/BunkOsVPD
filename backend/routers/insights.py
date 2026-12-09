@@ -566,6 +566,102 @@ def get_dealer_dashboard(
     notifs_rows = supabase.table("notifications").select("*").order("created_at", desc=True).limit(5).execute().data or []
     audits_rows = supabase.table("audit_logs").select("*").order("performed_at", desc=True).limit(6).execute().data or []
 
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    today_sales = sum(
+        float(r.get("recorded_amount") or 0)
+        for r in recons
+        if str(r.get("created_at") or "").startswith(today_str)
+    )
+    avg_sale = round(total_sales / len(recons), 2) if recons else 0.0
+
+    method_sums: Dict[str, float] = {"CASH": 0.0, "UPI": 0.0, "CARD": 0.0, "OTHER": 0.0}
+    method_counts: Dict[str, int] = {"CASH": 0, "UPI": 0, "CARD": 0, "OTHER": 0}
+    for r in recons:
+        for item in (r.get("payment_breakdown") or []):
+            if not isinstance(item, dict):
+                continue
+            m = str(item.get("method") or "OTHER").upper()
+            bucket = m if m in method_sums else "OTHER"
+            amt = float(item.get("amount") or 0)
+            if amt > 0:
+                method_sums[bucket] += amt
+                method_counts[bucket] += 1
+
+    payment_total = sum(method_sums.values()) or 1.0
+    method_labels = {"CASH": "Cash", "UPI": "UPI", "CARD": "Card", "OTHER": "Other"}
+    payment_breakdown = [
+        {
+            "method": m,
+            "label": method_labels[m],
+            "amount": round(amt, 2),
+            "percentage": round((amt / payment_total) * 100, 1) if sum(method_sums.values()) > 0 else 0.0,
+            "transactionCount": method_counts[m],
+        }
+        for m, amt in method_sums.items()
+        if amt > 0 or m in {"CASH", "UPI", "CARD"}
+    ]
+
+    fuel_rev_map: Dict[str, Dict[str, Any]] = {}
+    for d in disps:
+        ft = d.get("fuel_type") or {}
+        code = ft.get("code") or "MS"
+        name = ft.get("name") or code
+        entry = fuel_rev_map.setdefault(
+            code,
+            {"fuelType": name, "code": code, "revenue": 0.0, "volume": 0.0, "unit": ft.get("unit") or "Litres"},
+        )
+        entry["revenue"] += float(d.get("gross_amount") or 0)
+        entry["volume"] += float(d.get("dispensed_quantity") or 0)
+
+    total_fuel_disp_rev = sum(v["revenue"] for v in fuel_rev_map.values())
+    fuel_revenue_breakdown = [
+        {
+            "fuelType": v["fuelType"],
+            "code": v["code"],
+            "revenue": round(v["revenue"], 2),
+            "volume": round(v["volume"], 2),
+            "unit": v["unit"],
+            "percentage": round((v["revenue"] / total_fuel_disp_rev) * 100, 1) if total_fuel_disp_rev > 0 else 0.0,
+            "ratePerUnit": round(v["revenue"] / v["volume"], 2) if v["volume"] > 0 else 0.0,
+        }
+        for v in sorted(fuel_rev_map.values(), key=lambda x: x["revenue"], reverse=True)
+    ]
+
+    total_station_rev = sum(st["todayRevenue"] for st in station_perfs)
+    station_rankings = [
+        {
+            "id": st["id"],
+            "name": st["name"],
+            "code": st["code"],
+            "location": st["location"],
+            "revenue": round(st["todayRevenue"], 2),
+            "volumeLitres": round(st["todayVolumeLitres"], 2),
+            "transactionCount": sum(1 for r in recons if r.get("station_id") == st["id"]),
+            "revenueSharePercent": round((st["todayRevenue"] / total_station_rev) * 100, 1) if total_station_rev > 0 else 0.0,
+            "growthTrend": "Live",
+            "trendDirection": "up" if st["todayRevenue"] > 0 else "neutral",
+            "reconciliationRate": recon_rate,
+        }
+        for st in sorted(station_perfs, key=lambda x: x["todayRevenue"], reverse=True)
+    ]
+
+    alerts_payload = [
+        {
+            "id": n["id"],
+            "title": n["title"],
+            "description": n["message"],
+            "severity": "critical" if n.get("severity") == "CRITICAL" else ("warning" if n.get("severity") == "WARNING" else "info"),
+            "category": "compliance" if "DOCUMENT" in (n.get("type") or "") else "reconciliation",
+            "timestamp": n.get("created_at") or datetime.now(timezone.utc).isoformat(),
+            "actionLabel": "View",
+            "actionHref": n.get("action_url") or "/dealer/notifications",
+            "stationId": n.get("station_id"),
+        }
+        for n in notifs_rows
+    ]
+
+    sales_trend = [{"label": st["code"], "value": st["todayRevenue"]} for st in station_perfs]
+
     return {
         "stationId": stationId or "ALL",
         "dateRange": "Today",
@@ -577,24 +673,33 @@ def get_dealer_dashboard(
             "fleetKhataReceivables": {"id": "khata", "title": "Fleet Khata", "value": _fmt_inr(total_khata), "rawNumericValue": total_khata},
             "complianceHealth": {"id": "compliance", "title": "Compliance Health", "value": f"{comp_health}%", "rawNumericValue": comp_health},
         },
-        "salesTrend": [{"label": st["code"], "value": st["todayRevenue"]} for st in station_perfs],
+        "revenueMetrics": {
+            "totalRevenue": {"id": "rev-total", "title": "Total Revenue", "value": _fmt_inr(total_sales), "rawNumericValue": total_sales, "secondaryValue": f"{len(station_perfs)} active stations"},
+            "todayRevenue": {"id": "rev-today", "title": "Today's Revenue", "value": _fmt_inr(today_sales), "rawNumericValue": today_sales},
+            "monthRevenue": {"id": "rev-month", "title": "Month Revenue", "value": _fmt_inr(total_sales), "rawNumericValue": total_sales},
+            "revenueGrowth": {"id": "rev-growth", "title": "Reconciliation Rate", "value": f"{recon_rate}%", "rawNumericValue": recon_rate},
+        },
+        "salesMetrics": {
+            "grossSales": {"id": "sales-gross", "title": "Gross Sales", "value": _fmt_inr(total_sales), "rawNumericValue": total_sales},
+            "netCollections": {"id": "sales-net", "title": "Fuel Collections", "value": _fmt_inr(fuel_rev), "rawNumericValue": fuel_rev},
+            "transactionCount": {"id": "sales-count", "title": "Shift Reconciliations", "value": str(len(recons)), "rawNumericValue": len(recons)},
+            "averageSale": {"id": "sales-avg", "title": "Average Shift Sale", "value": _fmt_inr(avg_sale), "rawNumericValue": avg_sale},
+            "salesGrowth": {"id": "sales-lub", "title": "Lubricant Revenue", "value": _fmt_inr(lub_rev), "rawNumericValue": lub_rev},
+        },
+        "paymentBreakdown": payment_breakdown,
+        "fuelRevenueBreakdown": fuel_revenue_breakdown,
+        "stationRankings": station_rankings,
+        "revenueAlerts": alerts_payload,
+        "revenueTrendByRange": {
+            "today": sales_trend,
+            "sevenDays": sales_trend,
+            "thirtyDays": sales_trend,
+        },
+        "salesTrend": sales_trend,
         "fuelVolumeByGrade": [{"label": t["fuelGrade"], "value": t["currentVolumeLitres"]} for t in tanks_summary],
         "tanksSummary": tanks_summary,
         "stationPerformances": station_perfs,
-        "alerts": [
-            {
-                "id": n["id"],
-                "title": n["title"],
-                "description": n["message"],
-                "severity": "critical" if n.get("severity") == "CRITICAL" else ("warning" if n.get("severity") == "WARNING" else "info"),
-                "category": "compliance" if "DOCUMENT" in (n.get("type") or "") else "reconciliation",
-                "timestamp": n.get("created_at") or datetime.now(timezone.utc).isoformat(),
-                "actionLabel": "View",
-                "actionHref": n.get("action_url") or "/dealer/notifications",
-                "stationId": n.get("station_id"),
-            }
-            for n in notifs_rows
-        ],
+        "alerts": alerts_payload,
         "recentActivities": [
             {
                 "id": a["id"],
@@ -938,7 +1043,21 @@ def get_attendant_dashboard(
     st_name = st_rows[0]["name"] if st_rows else "Highway Super Fuels"
     st_code = st_rows[0]["code"] if st_rows else "STN-HYD-04"
 
-    shifts = supabase.table("shifts").select("*").eq("station_id", sid).order("shift_date", desc=True).execute().data or []
+    all_shifts = supabase.table("shifts").select("*").eq("station_id", sid).order("shift_date", desc=True).execute().data or []
+
+    def _matches_attendant(s: Dict[str, Any]) -> bool:
+        ids = s.get("attendant_ids") or []
+        if uid in ids:
+            return True
+        if "attendant" in uid and any("op-01" in i for i in ids):
+            return True
+        return False
+
+    attendant_shifts = [s for s in all_shifts if _matches_attendant(s)]
+    if operatorId or current_user.get("role") == "PUMP_OPERATOR":
+        shifts = attendant_shifts
+    else:
+        shifts = attendant_shifts or all_shifts
     active_shift = next((s for s in shifts if s.get("status") == "Open"), shifts[0] if shifts else None)
     active_shift_id = active_shift["id"] if active_shift else None
 

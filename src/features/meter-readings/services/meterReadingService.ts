@@ -1,6 +1,5 @@
 import { MeterReading, MeterReadingType, ShiftMeterReadingsFormData, MeterReadingFilter, MeterReadingSummaryMetrics } from "@/types/meter-reading";
-
-const API = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
+import { apiFetch } from "@/lib/api/client";
 
 export interface IMeterReadingService {
   getReadings(filter?: MeterReadingFilter): Promise<MeterReading[]>;
@@ -36,12 +35,7 @@ function toReading(row: Record<string, unknown>): MeterReading {
 }
 
 async function api(path: string, options?: RequestInit) {
-  const res = await fetch(`${API}${path}`, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
-  if (!res.ok) throw new Error(`API error: ${res.status}`);
-  return res.json();
+  return apiFetch<any>(path, options);
 }
 
 class FastAPIMeterReadingService implements IMeterReadingService {
