@@ -1,9 +1,22 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from typing import Optional, Dict, Any
 from datetime import datetime
+from auth_utils import get_current_user
 from database import supabase
 
-router = APIRouter(prefix="/reconciliations", tags=["reconciliations"])
+router = APIRouter(
+    prefix="/reconciliations",
+    tags=["reconciliations"],
+    dependencies=[Depends(get_current_user)],
+)
+
+
+def _first_or_404(result, detail: str = "Reconciliation record not found.") -> Dict[str, Any]:
+    """Return first row from a query result or raise 404."""
+    rows = result.data or []
+    if not rows:
+        raise HTTPException(status_code=404, detail=detail)
+    return rows[0]
 
 
 def compute_shift_expected_breakdown(shift_id: str, station_id: Optional[str] = None) -> Dict[str, Any]:
@@ -205,7 +218,7 @@ def save_payment(body: dict):
             "return_reason": None if body["status"] == "Submitted" else row.get("return_reason"),
             "updated_at": now,
         }).eq("id", row["id"]).execute()
-        return updated.data[0]
+        return _first_or_404(updated, "Failed to update reconciliation record.")
     else:
         row_id = f"pr-lub-{body['shiftId']}" if scope == "lubricants" else f"pr-{int(datetime.utcnow().timestamp() * 1000)}"
         sales_tags = ["LUBRICANTS"] if scope == "lubricants" else (["FUEL"] if scope == "fuel" else [])
@@ -225,6 +238,8 @@ def save_payment(body: dict):
             "updated_at": now,
         }
         result = supabase.table("payment_reconciliations").insert(new_row).execute()
+        if not result.data:
+            raise HTTPException(status_code=500, detail="Failed to create reconciliation record.")
         return result.data[0]
 
 
@@ -250,7 +265,7 @@ def submit_reconciliation(shift_id: str, scope: Optional[str] = None):
         updates["expected_amount"] = exp_val
         updates["variance"] = round(recorded - exp_val, 2)
     result = supabase.table("payment_reconciliations").update(updates).eq("id", row["id"]).execute()
-    return result.data[0]
+    return _first_or_404(result)
 
 
 @router.patch("/shift/{shift_id}/begin")
@@ -264,7 +279,7 @@ def begin_reconciliation(shift_id: str, reconciliationId: Optional[str] = None):
     else:
         q = q.eq("shift_id", shift_id)
     result = q.execute()
-    return result.data[0]
+    return _first_or_404(result)
 
 
 @router.patch("/shift/{shift_id}/reconcile")
@@ -283,7 +298,7 @@ def reconcile(shift_id: str, body: dict):
     })
     upd = upd.eq("id", rec_id) if rec_id else upd.eq("shift_id", shift_id)
     result = upd.execute()
-    return result.data[0]
+    return _first_or_404(result)
 
 
 @router.patch("/shift/{shift_id}/return")
@@ -295,4 +310,4 @@ def return_reconciliation(shift_id: str, body: dict):
     })
     upd = upd.eq("id", rec_id) if rec_id else upd.eq("shift_id", shift_id)
     result = upd.execute()
-    return result.data[0]
+    return _first_or_404(result)
