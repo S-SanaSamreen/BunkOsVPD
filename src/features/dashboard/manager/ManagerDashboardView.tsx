@@ -80,7 +80,7 @@ export function ManagerDashboardView() {
       />
 
       {/* 2. Top Metric KPI Grid */}
-      <DashboardMetricGrid metrics={kpis} columns={6} />
+      <DashboardMetricGrid metrics={kpis} columns={3} />
 
       {/* 4. Domain Operations Overview Cards */}
       <ManagerDomainOverviewCards stationId={currentStation?.id || data.stationId} />
