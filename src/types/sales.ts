@@ -80,6 +80,21 @@ export interface PaymentReconciliation {
   updatedAt: string;
 }
 
+export interface ShiftReconciliationGroup {
+  shiftId: string;
+  stationId: string;
+  fuelRec: PaymentReconciliation | null;
+  lubricantsRec: PaymentReconciliation | null;
+  records: PaymentReconciliation[];
+  expectedAmount: number;
+  recordedAmount: number;
+  variance: number;
+  aggregateStatus: ReconciliationStatus;
+  recordedBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ShiftExpectedBreakdown {
   shiftId: string;
   stationId: string | null;

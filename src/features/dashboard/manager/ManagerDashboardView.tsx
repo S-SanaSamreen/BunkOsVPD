@@ -9,13 +9,10 @@ import { dashboardService } from "@/features/dashboard/services/dashboardService
 import { salesService } from "@/features/sales/services/salesService";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { DashboardMetricGrid } from "@/components/dashboard/DashboardMetricGrid";
-import { DashboardChartCard } from "@/components/dashboard/DashboardChartCard";
 import { DashboardAlertList } from "@/components/dashboard/DashboardAlertList";
-import { DashboardActivityList } from "@/components/dashboard/DashboardActivityList";
 import { TankStatusCard } from "@/components/dashboard/DashboardStatusCard";
 import { DashboardLoadingState } from "@/components/dashboard/DashboardLoadingState";
 import { DashboardErrorState } from "@/components/dashboard/DashboardErrorState";
-import { ManagerDomainOverviewCards } from "./ManagerDomainOverviewCards";
 import { ManagerLubricantsSummaryWidget } from "@/features/lubricants/components/ManagerLubricantsSummaryWidget";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -26,9 +23,7 @@ import {
   Users,
   CheckCircle2,
   Clock,
-  BarChart3,
   ChevronRight,
-  ExternalLink,
   IndianRupee,
   Banknote,
   QrCode,
@@ -113,137 +108,9 @@ export function ManagerDashboardView() {
       {/* 2. Top Metric KPI Grid */}
       <DashboardMetricGrid metrics={kpis} columns={6} />
 
-      {/* 4. Domain Operations Overview Cards */}
-      <ManagerDomainOverviewCards stationId={currentStation?.id || data.stationId} />
-
-      {/* 4.5 Lubricants & Additives Sales Handover (from Pump Attendants) */}
-      <ManagerLubricantsSummaryWidget
-        stationId={currentStation?.id || data.stationId}
-        refreshTrigger={lubRefreshTick}
-      />
-
-      {/* 5. Hourly Dispense Rate & Tank Stock Gauges */}
+      {/* 3. Core Shift Operations Workspace (Collections, Lubricants, Roster & Tank Alerts) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Delivery Progression & Sales Trends
-              </span>
-              <div className="flex items-center gap-2">
-                <Button variant="ghost" size="sm" asChild className="h-7 text-xs gap-1">
-                  <Link href={ROUTES.MANAGER.REPORTS}>
-                    <span>Full Reports</span>
-                    <ExternalLink className="h-3 w-3" />
-                  </Link>
-                </Button>
-                <Button variant="ghost" size="sm" asChild className="h-7 text-xs gap-1">
-                  <Link href={ROUTES.MANAGER.ANALYTICS}>
-                    <span>Analytics</span>
-                    <BarChart3 className="h-3 w-3" />
-                  </Link>
-                </Button>
-              </div>
-            </div>
-
-            <DashboardChartCard
-              title="Hourly Fuel Dispense Rate (Litres)"
-              description="Real-time delivery volume progression across active dispenser bays."
-              data={data.hourlyDispenseTrend}
-              type="area"
-              valueSuffix=" L"
-            />
-          </div>
-
-          {/* Attendant Shift Roster Table */}
-          <Card className="border-border bg-card shadow-xs">
-            <CardHeader className="p-4 pb-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Users className="h-4 w-4 text-primary" />
-                  <CardTitle className="text-sm font-semibold text-foreground">
-                    On-Duty Pump Attendant Roster
-                  </CardTitle>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant="outline" size="sm" className="font-mono text-[10px]">
-                    {data.attendantRoster.length} Operators Assigned
-                  </Badge>
-                  <Button variant="ghost" size="sm" asChild className="h-6 px-1.5 text-[11px] gap-1">
-                    <Link href={ROUTES.MANAGER.ATTENDANTS}>
-                      <span>Roster</span>
-                      <ChevronRight className="h-3 w-3" />
-                    </Link>
-                  </Button>
-                </div>
-              </div>
-              <CardDescription className="text-xs text-muted-foreground">
-                Assigned dispenser bays, meter submission status, and cash collected.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="p-4 pt-1">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Attendant / Bay</TableHead>
-                    <TableHead>Assigned Nozzles</TableHead>
-                    <TableHead className="text-center">Opening Meter</TableHead>
-                    <TableHead className="text-center">Closing Meter</TableHead>
-                    <TableHead className="text-right">Cash Handover</TableHead>
-                    <TableHead className="text-center">Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.attendantRoster.map((op) => (
-                    <TableRow key={op.operatorId}>
-                      <TableCell className="font-medium text-xs">
-                        <div>
-                          <p className="font-semibold text-foreground">{op.operatorName}</p>
-                          <p className="text-[10px] text-muted-foreground font-mono">{op.bay}</p>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-xs font-mono text-muted-foreground">
-                        {op.nozzles}
-                      </TableCell>
-                      <TableCell className="text-center">
-                        {op.openingSubmitted ? (
-                          <Badge variant="success" size="sm" className="text-[10px]">
-                            <CheckCircle2 className="h-3 w-3 mr-0.5" /> Logged
-                          </Badge>
-                        ) : (
-                          <Badge variant="warning" size="sm" className="text-[10px]">Pending</Badge>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-center">
-                        {op.closingSubmitted ? (
-                          <Badge variant="success" size="sm" className="text-[10px]">Submitted</Badge>
-                        ) : (
-                          <Badge variant="neutral" size="sm" className="text-[10px]">In Progress</Badge>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right font-mono text-xs tabular-nums">
-                        <div className="font-bold text-foreground">
-                          {formatCurrency(op.cashCollected)}
-                        </div>
-                        {(op.cashCollected > 0 || (op.upiAmount ?? 0) > 0 || (op.cardAmount ?? 0) > 0) && (
-                          <div className="text-[10px] text-muted-foreground space-x-1.5">
-                            <span>Cash {formatCurrency(op.cashAmount ?? op.cashCollected)}</span>
-                            {(op.upiAmount ?? 0) > 0 && <span>• UPI {formatCurrency(op.upiAmount ?? 0)}</span>}
-                            {(op.cardAmount ?? 0) > 0 && <span>• Card {formatCurrency(op.cardAmount ?? 0)}</span>}
-                            {(op.otherAmount ?? 0) > 0 && <span>• Other {formatCurrency(op.otherAmount ?? 0)}</span>}
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <StatusBadge status={op.status} size="sm" />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-
           {/* Payment Collections Breakdown (Cash, UPI, Card, Other) */}
           <Card className="border-border bg-card shadow-xs">
             <CardHeader className="p-4 pb-3">
@@ -389,6 +256,101 @@ export function ManagerDashboardView() {
               )}
             </CardContent>
           </Card>
+
+          {/* Lubricants & Additives Sales Handover */}
+          <ManagerLubricantsSummaryWidget
+            stationId={currentStation?.id || data.stationId}
+            refreshTrigger={lubRefreshTick}
+          />
+
+          {/* Attendant Shift Roster Table */}
+          <Card className="border-border bg-card shadow-xs">
+            <CardHeader className="p-4 pb-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Users className="h-4 w-4 text-primary" />
+                  <CardTitle className="text-sm font-semibold text-foreground">
+                    On-Duty Pump Attendant Roster
+                  </CardTitle>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline" size="sm" className="font-mono text-[10px]">
+                    {data.attendantRoster.length} Operators Assigned
+                  </Badge>
+                  <Button variant="ghost" size="sm" asChild className="h-6 px-1.5 text-[11px] gap-1">
+                    <Link href={ROUTES.MANAGER.ATTENDANTS}>
+                      <span>Roster</span>
+                      <ChevronRight className="h-3 w-3" />
+                    </Link>
+                  </Button>
+                </div>
+              </div>
+              <CardDescription className="text-xs text-muted-foreground">
+                Assigned dispenser bays, meter submission status, and cash collected.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-4 pt-1">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Attendant / Bay</TableHead>
+                    <TableHead>Assigned Nozzles</TableHead>
+                    <TableHead className="text-center">Opening Meter</TableHead>
+                    <TableHead className="text-center">Closing Meter</TableHead>
+                    <TableHead className="text-right">Cash Handover</TableHead>
+                    <TableHead className="text-center">Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.attendantRoster.map((op) => (
+                    <TableRow key={op.operatorId}>
+                      <TableCell className="font-medium text-xs">
+                        <div>
+                          <p className="font-semibold text-foreground">{op.operatorName}</p>
+                          <p className="text-[10px] text-muted-foreground font-mono">{op.bay}</p>
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-xs font-mono text-muted-foreground">
+                        {op.nozzles}
+                      </TableCell>
+                      <TableCell className="text-center">
+                        {op.openingSubmitted ? (
+                          <Badge variant="success" size="sm" className="text-[10px]">
+                            <CheckCircle2 className="h-3 w-3 mr-0.5" /> Logged
+                          </Badge>
+                        ) : (
+                          <Badge variant="warning" size="sm" className="text-[10px]">Pending</Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-center">
+                        {op.closingSubmitted ? (
+                          <Badge variant="success" size="sm" className="text-[10px]">Submitted</Badge>
+                        ) : (
+                          <Badge variant="neutral" size="sm" className="text-[10px]">In Progress</Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right font-mono text-xs tabular-nums">
+                        <div className="font-bold text-foreground">
+                          {formatCurrency(op.cashCollected)}
+                        </div>
+                        {(op.cashCollected > 0 || (op.upiAmount ?? 0) > 0 || (op.cardAmount ?? 0) > 0) && (
+                          <div className="text-[10px] text-muted-foreground space-x-1.5">
+                            <span>Cash {formatCurrency(op.cashAmount ?? op.cashCollected)}</span>
+                            {(op.upiAmount ?? 0) > 0 && <span>• UPI {formatCurrency(op.upiAmount ?? 0)}</span>}
+                            {(op.cardAmount ?? 0) > 0 && <span>• Card {formatCurrency(op.cardAmount ?? 0)}</span>}
+                            {(op.otherAmount ?? 0) > 0 && <span>• Other {formatCurrency(op.otherAmount ?? 0)}</span>}
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-center">
+                        <StatusBadge status={op.status} size="sm" />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
         </div>
 
         {/* Tank Storage & Operational Alerts */}
@@ -399,12 +361,6 @@ export function ManagerDashboardView() {
             title="Shift Operational Alerts"
             description="Immediate action items for current station shift."
             alerts={data.alerts}
-          />
-
-          <DashboardActivityList
-            title="Shift Event Timeline"
-            description="Verified audit events during Shift A."
-            activities={data.recentActivities}
           />
         </div>
       </div>

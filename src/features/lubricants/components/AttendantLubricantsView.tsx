@@ -1628,7 +1628,7 @@ export function AttendantLubricantsView({
           {/* Cross-navigation to My Sales & Manager Dashboard */}
           <div className="flex flex-wrap gap-2.5 pt-2">
             <Button variant="outline" asChild className="text-xs">
-              <Link href={ROUTES.ATTENDANT.SALES}>View in My Sales →</Link>
+              <Link href={ROUTES.ATTENDANT.SALES}>View Cash &amp; Collections →</Link>
             </Button>
             {isManagerRole && (
               <>
