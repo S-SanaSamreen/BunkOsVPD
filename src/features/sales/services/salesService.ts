@@ -1,4 +1,15 @@
-import { PaymentReconciliation, PaymentBreakdownItem, SalesFormData, SalesFilter, SalesSummaryMetrics, SaleRecord, ShiftExpectedBreakdown } from "@/types/sales";
+import {
+  PaymentReconciliation,
+  PaymentBreakdownItem,
+  SalesFormData,
+  SalesFilter,
+  SalesSummaryMetrics,
+  SaleRecord,
+  ShiftExpectedBreakdown,
+  ShiftReconciliationGroup,
+  ReconciliationStatus,
+  PaymentMethod,
+} from "@/types/sales";
 
 const API = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 
@@ -14,6 +25,90 @@ export function getReconciliationCategory(
     return "Fuel";
   }
   return "Shift";
+}
+
+const STATUS_PRIORITY: Record<ReconciliationStatus, number> = {
+  Returned: 0,
+  "Under Reconciliation": 1,
+  Submitted: 2,
+  Draft: 3,
+  Reconciled: 4,
+};
+
+export function getAggregateReconciliationStatus(
+  records: PaymentReconciliation[]
+): ReconciliationStatus {
+  if (records.length === 0) return "Draft";
+  return [...records].sort(
+    (a, b) => (STATUS_PRIORITY[a.status] ?? 99) - (STATUS_PRIORITY[b.status] ?? 99)
+  )[0].status;
+}
+
+export function combinePaymentBreakdowns(
+  records: PaymentReconciliation[]
+): PaymentBreakdownItem[] {
+  const totals = new Map<PaymentMethod, number>();
+  for (const rec of records) {
+    for (const item of rec.paymentBreakdown || []) {
+      totals.set(item.method, (totals.get(item.method) ?? 0) + Number(item.amount || 0));
+    }
+  }
+  return Array.from(totals.entries())
+    .filter(([, amount]) => amount > 0)
+    .map(([method, amount]) => ({ method, amount: Number(amount.toFixed(2)) }));
+}
+
+export function groupReconciliationsByShift(
+  records: PaymentReconciliation[]
+): ShiftReconciliationGroup[] {
+  const byShift = new Map<string, PaymentReconciliation[]>();
+  for (const rec of records) {
+    const list = byShift.get(rec.shiftId) || [];
+    list.push(rec);
+    byShift.set(rec.shiftId, list);
+  }
+
+  const groups: ShiftReconciliationGroup[] = [];
+  for (const [shiftId, shiftRecs] of byShift.entries()) {
+    const lubricantsRec =
+      shiftRecs.find((r) => getReconciliationCategory(r) === "Lubricants") || null;
+    const fuelRec =
+      shiftRecs.find((r) => getReconciliationCategory(r) !== "Lubricants") || null;
+
+    const expectedAmount = Number(
+      shiftRecs.reduce((s, r) => s + Number(r.expectedAmount || 0), 0).toFixed(2)
+    );
+    const recordedAmount = Number(
+      shiftRecs.reduce((s, r) => s + Number(r.recordedAmount || 0), 0).toFixed(2)
+    );
+    const variance = Number(
+      shiftRecs.reduce((s, r) => s + Number(r.variance || 0), 0).toFixed(2)
+    );
+
+    const sortedByTime = [...shiftRecs].sort(
+      (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+    );
+    const createdSorted = [...shiftRecs].sort(
+      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    );
+
+    groups.push({
+      shiftId,
+      stationId: shiftRecs[0].stationId,
+      fuelRec,
+      lubricantsRec,
+      records: shiftRecs,
+      expectedAmount,
+      recordedAmount,
+      variance,
+      aggregateStatus: getAggregateReconciliationStatus(shiftRecs),
+      recordedBy: fuelRec?.recordedBy || lubricantsRec?.recordedBy || shiftRecs[0].recordedBy,
+      createdAt: createdSorted[0].createdAt,
+      updatedAt: sortedByTime[0].updatedAt,
+    });
+  }
+
+  return groups;
 }
 
 export interface ISalesService {
