@@ -10,8 +10,7 @@ import {
   ReconciliationStatus,
   PaymentMethod,
 } from "@/types/sales";
-
-const API = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
+import { apiFetch } from "@/lib/api/client";
 
 export type ReconciliationCategory = "Lubricants" | "Fuel" | "Shift";
 
@@ -147,13 +146,8 @@ function toReconciliation(row: Record<string, unknown>): PaymentReconciliation {
   };
 }
 
-async function api(path: string, options?: RequestInit) {
-  const res = await fetch(`${API}${path}`, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
-  if (!res.ok) throw new Error(`API error: ${res.status}`);
-  return res.json();
+async function api<T>(path: string, options?: RequestInit): Promise<T> {
+  return apiFetch<T>(path, options);
 }
 
 class FastAPISalesService implements ISalesService {
@@ -166,13 +160,13 @@ class FastAPISalesService implements ISalesService {
     if (filter?.stationId && filter.stationId !== "ALL") params.set("stationId", filter.stationId);
     if (filter?.shiftId && filter.shiftId !== "ALL") params.set("shiftId", filter.shiftId);
     if (filter?.status && filter.status !== "ALL") params.set("status", filter.status);
-    const data = await api(`/reconciliations?${params}`);
+    const data = await api<Record<string, unknown>[]>(`/reconciliations?${params}`);
     return data.map(toReconciliation);
   }
 
   async getReconciliationByShift(shiftId: string, scope?: "fuel" | "lubricants"): Promise<PaymentReconciliation | null> {
     const qs = scope ? `?scope=${scope}` : "";
-    const data = await api(`/reconciliations/shift/${shiftId}${qs}`);
+    const data = await api<Record<string, unknown> | null>(`/reconciliations/shift/${shiftId}${qs}`);
     return data ? toReconciliation(data) : null;
   }
 
@@ -180,35 +174,35 @@ class FastAPISalesService implements ISalesService {
     const params = new URLSearchParams();
     if (stationId) params.set("stationId", stationId);
     const qs = params.toString();
-    return api(`/reconciliations/shift/${shiftId}/expected${qs ? `?${qs}` : ""}`);
+    return api<ShiftExpectedBreakdown>(`/reconciliations/shift/${shiftId}/expected${qs ? `?${qs}` : ""}`);
   }
 
   async saveSalesAndPayment(data: SalesFormData, recordedBy: string): Promise<PaymentReconciliation> {
-    const row = await api("/reconciliations/save", { method: "POST", body: JSON.stringify({ ...data, recordedBy }) });
+    const row = await api<Record<string, unknown>>("/reconciliations/save", { method: "POST", body: JSON.stringify({ ...data, recordedBy }) });
     return toReconciliation(row);
   }
 
   async submitShiftReconciliation(shiftId: string, scope?: "fuel" | "lubricants"): Promise<PaymentReconciliation> {
     const qs = scope ? `?scope=${scope}` : "";
-    return toReconciliation(await api(`/reconciliations/shift/${shiftId}/submit${qs}`, { method: "PATCH" }));
+    return toReconciliation(await api<Record<string, unknown>>(`/reconciliations/shift/${shiftId}/submit${qs}`, { method: "PATCH" }));
   }
 
   async beginReconciliation(shiftId: string): Promise<PaymentReconciliation> {
-    return toReconciliation(await api(`/reconciliations/shift/${shiftId}/begin`, { method: "PATCH" }));
+    return toReconciliation(await api<Record<string, unknown>>(`/reconciliations/shift/${shiftId}/begin`, { method: "PATCH" }));
   }
 
   async reconcileShift(shiftId: string, reconciledBy: string, notes?: string, reconciliationId?: string): Promise<PaymentReconciliation> {
-    return toReconciliation(await api(`/reconciliations/shift/${shiftId}/reconcile`, { method: "PATCH", body: JSON.stringify({ reconciledBy, notes, reconciliationId }) }));
+    return toReconciliation(await api<Record<string, unknown>>(`/reconciliations/shift/${shiftId}/reconcile`, { method: "PATCH", body: JSON.stringify({ reconciledBy, notes, reconciliationId }) }));
   }
 
   async returnReconciliation(shiftId: string, reason: string, reconciliationId?: string): Promise<PaymentReconciliation> {
-    return toReconciliation(await api(`/reconciliations/shift/${shiftId}/return`, { method: "PATCH", body: JSON.stringify({ reason, reconciliationId }) }));
+    return toReconciliation(await api<Record<string, unknown>>(`/reconciliations/shift/${shiftId}/return`, { method: "PATCH", body: JSON.stringify({ reason, reconciliationId }) }));
   }
 
   async getSummary(filter?: SalesFilter): Promise<SalesSummaryMetrics> {
     const params = new URLSearchParams();
     if (filter?.stationId && filter.stationId !== "ALL") params.set("stationId", filter.stationId);
-    return api(`/reconciliations/summary?${params}`);
+    return api<SalesSummaryMetrics>(`/reconciliations/summary?${params}`);
   }
 }
 

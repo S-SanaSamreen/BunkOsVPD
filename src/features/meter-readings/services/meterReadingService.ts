@@ -6,6 +6,7 @@ import {
   MeterReadingFilter,
   MeterReadingSummaryMetrics,
 } from "@/types/meter-reading";
+import { apiFetch } from "@/lib/api/client";
 
 export interface NozzleMeterPair {
   nozzleId: string;
@@ -124,8 +125,6 @@ export function groupMeterReadingsByShift(readings: MeterReading[]): ShiftMeterG
   return groups;
 }
 
-const API = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
-
 export interface IMeterReadingService {
   getReadings(filter?: MeterReadingFilter): Promise<MeterReading[]>;
   getReadingById(id: string): Promise<MeterReading | null>;
@@ -159,13 +158,8 @@ function toReading(row: Record<string, unknown>): MeterReading {
   };
 }
 
-async function api(path: string, options?: RequestInit) {
-  const res = await fetch(`${API}${path}`, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
-  if (!res.ok) throw new Error(`API error: ${res.status}`);
-  return res.json();
+async function api<T>(path: string, options?: RequestInit): Promise<T> {
+  return apiFetch<T>(path, options);
 }
 
 class FastAPIMeterReadingService implements IMeterReadingService {
@@ -176,51 +170,51 @@ class FastAPIMeterReadingService implements IMeterReadingService {
     if (filter?.readingType && filter.readingType !== "ALL") params.set("readingType", filter.readingType);
     if (filter?.status && filter.status !== "ALL") params.set("status", filter.status);
     if (filter?.dispenserId && filter.dispenserId !== "ALL") params.set("dispenserId", filter.dispenserId);
-    const data = await api(`/meter-readings?${params}`);
+    const data = await api<Record<string, unknown>[]>(`/meter-readings?${params}`);
     return data.map(toReading);
   }
 
   async getReadingById(id: string): Promise<MeterReading | null> {
     try {
-      return toReading(await api(`/meter-readings/${id}`));
+      return toReading(await api<Record<string, unknown>>(`/meter-readings/${id}`));
     } catch { return null; }
   }
 
   async getShiftReadings(shiftId: string, readingType?: MeterReadingType): Promise<MeterReading[]> {
     const params = readingType ? `?readingType=${readingType}` : "";
-    const data = await api(`/meter-readings/shift/${shiftId}${params}`);
+    const data = await api<Record<string, unknown>[]>(`/meter-readings/shift/${shiftId}${params}`);
     return data.map(toReading);
   }
 
   async saveShiftReadings(data: ShiftMeterReadingsFormData): Promise<MeterReading[]> {
-    const rows = await api("/meter-readings/save", { method: "POST", body: JSON.stringify(data) });
+    const rows = await api<Record<string, unknown>[]>("/meter-readings/save", { method: "POST", body: JSON.stringify(data) });
     return rows.map(toReading);
   }
 
   async submitShiftReadings(shiftId: string, readingType: MeterReadingType): Promise<MeterReading[]> {
-    const rows = await api(`/meter-readings/shift/${shiftId}/submit`, { method: "PATCH", body: JSON.stringify({ readingType }) });
+    const rows = await api<Record<string, unknown>[]>(`/meter-readings/shift/${shiftId}/submit`, { method: "PATCH", body: JSON.stringify({ readingType }) });
     return rows.map(toReading);
   }
 
   async beginVerification(shiftId: string, readingType: MeterReadingType): Promise<MeterReading[]> {
-    const rows = await api(`/meter-readings/shift/${shiftId}/begin-verification`, { method: "PATCH", body: JSON.stringify({ readingType }) });
+    const rows = await api<Record<string, unknown>[]>(`/meter-readings/shift/${shiftId}/begin-verification`, { method: "PATCH", body: JSON.stringify({ readingType }) });
     return rows.map(toReading);
   }
 
   async verifyShiftReadings(shiftId: string, readingType: MeterReadingType, verifiedBy: string, notes?: string): Promise<MeterReading[]> {
-    const rows = await api(`/meter-readings/shift/${shiftId}/verify`, { method: "PATCH", body: JSON.stringify({ readingType, verifiedBy, notes }) });
+    const rows = await api<Record<string, unknown>[]>(`/meter-readings/shift/${shiftId}/verify`, { method: "PATCH", body: JSON.stringify({ readingType, verifiedBy, notes }) });
     return rows.map(toReading);
   }
 
   async returnShiftReadings(shiftId: string, readingType: MeterReadingType, reason: string): Promise<MeterReading[]> {
-    const rows = await api(`/meter-readings/shift/${shiftId}/return`, { method: "PATCH", body: JSON.stringify({ readingType, reason }) });
+    const rows = await api<Record<string, unknown>[]>(`/meter-readings/shift/${shiftId}/return`, { method: "PATCH", body: JSON.stringify({ readingType, reason }) });
     return rows.map(toReading);
   }
 
   async getSummary(filter?: MeterReadingFilter): Promise<MeterReadingSummaryMetrics> {
     const params = new URLSearchParams();
     if (filter?.stationId && filter.stationId !== "ALL") params.set("stationId", filter.stationId);
-    return api(`/meter-readings/summary?${params}`);
+    return api<MeterReadingSummaryMetrics>(`/meter-readings/summary?${params}`);
   }
 }
 
