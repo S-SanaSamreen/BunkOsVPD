@@ -184,11 +184,11 @@ export function MeterReadingTable({
                             <span className="truncate max-w-[160px]">{station?.name || group.stationId}</span>
                           </div>
                           <div className="flex items-center gap-1.5 pl-5">
-                            <span className="text-xs font-mono font-semibold text-primary">
+                            <span className="text-xs tabular-nums font-semibold text-primary whitespace-nowrap">
                               {shift?.shiftCode || group.shiftId}
                             </span>
                             {shift?.shiftDate && (
-                              <span className="text-xs font-mono text-muted-foreground">
+                              <span className="text-xs tabular-nums text-muted-foreground whitespace-nowrap">
                                 • {shift.shiftDate}
                               </span>
                             )}
@@ -200,7 +200,7 @@ export function MeterReadingTable({
                       <TableCell>
                         <div className="flex flex-col gap-1">
                           <div className="flex items-center gap-1.5">
-                            <Badge variant="outline" className="text-xs font-mono gap-1">
+                            <Badge variant="outline" className="text-xs tabular-nums gap-1 whitespace-nowrap">
                               <Fuel className="h-3 w-3 text-primary" />
                               {group.nozzles.length} Nozzle{group.nozzles.length === 1 ? "" : "s"}
                             </Badge>
@@ -211,7 +211,7 @@ export function MeterReadingTable({
                               </Badge>
                             )}
                           </div>
-                          <span className="text-xs text-muted-foreground font-mono">
+                          <span className="text-xs text-muted-foreground tabular-nums">
                             Open: {openingDone}/{group.nozzles.length} • Close: {closingDone}/{group.nozzles.length}
                           </span>
                         </div>
@@ -221,11 +221,11 @@ export function MeterReadingTable({
                       <TableCell className="text-right">
                         {group.pairedCount > 0 ? (
                           <div className="flex flex-col items-end gap-0.5">
-                            <span className="font-mono font-semibold text-sm text-foreground">
+                            <span className="tabular-nums font-semibold text-sm text-foreground">
                               {fmt(group.totalActualSales)} L
                             </span>
                             {group.totalPumpTesting > 0 && (
-                              <span className="text-xs font-mono text-amber-600 dark:text-amber-400">
+                              <span className="text-xs tabular-nums text-amber-600 dark:text-amber-400">
                                 Meter: {fmt(group.totalVolumeDispensed)} L • Test: -{fmt(group.totalPumpTesting)} L
                               </span>
                             )}
@@ -321,16 +321,16 @@ export function MeterReadingTable({
                                       <TableRow key={pair.nozzleId} className="hover:bg-muted/30">
                                         <TableCell className="text-xs">
                                           <div className="font-semibold text-foreground">{info.dispenserName}</div>
-                                          <div className="text-xs font-mono text-muted-foreground">
+                                          <div className="text-xs tabular-nums text-muted-foreground">
                                             Nozzle {info.nozzleNumber}
                                           </div>
                                         </TableCell>
                                         <TableCell>
-                                          <Badge variant="outline" className="text-xs font-mono">
+                                          <Badge variant="outline" className="text-xs tabular-nums">
                                             {info.fuelCode}
                                           </Badge>
                                         </TableCell>
-                                        <TableCell className="text-right font-mono text-xs">
+                                        <TableCell className="text-right tabular-nums text-xs">
                                           {pair.opening ? (
                                             <div>
                                               <span className="font-semibold text-foreground">{fmt(pair.opening.readingValue)}</span>
@@ -338,7 +338,7 @@ export function MeterReadingTable({
                                             </div>
                                           ) : "—"}
                                         </TableCell>
-                                        <TableCell className="text-right font-mono text-xs">
+                                        <TableCell className="text-right tabular-nums text-xs">
                                           {pair.closing ? (
                                             <div>
                                               <span className="font-semibold text-foreground">{fmt(pair.closing.readingValue)}</span>
@@ -348,7 +348,7 @@ export function MeterReadingTable({
                                             <span className="text-muted-foreground">Pending</span>
                                           )}
                                         </TableCell>
-                                        <TableCell className="text-right font-mono text-xs">
+                                        <TableCell className="text-right tabular-nums text-xs">
                                           {pair.pumpTestingLitres > 0 ? (
                                             <span className="text-amber-700 dark:text-amber-400 font-medium">
                                               -{fmt(pair.pumpTestingLitres)} L
@@ -361,7 +361,7 @@ export function MeterReadingTable({
                                           {pair.actualSalesLitres !== null ? (
                                             <div className="flex flex-col items-end">
                                               <span
-                                                className={`font-mono font-semibold text-xs px-2 py-0.5 rounded-full inline-block ${
+                                                className={`tabular-nums font-semibold text-xs px-2 py-0.5 rounded-full inline-block ${
                                                   pair.volumeDispensed !== null && pair.volumeDispensed < 0
                                                     ? "bg-rose-500/10 text-rose-700 dark:text-rose-400"
                                                     : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
@@ -370,7 +370,7 @@ export function MeterReadingTable({
                                                 {fmt(pair.actualSalesLitres)} L
                                               </span>
                                               {pair.pumpTestingLitres > 0 && pair.volumeDispensed !== null && (
-                                                <span className="text-xs font-mono text-muted-foreground">
+                                                <span className="text-xs tabular-nums text-muted-foreground whitespace-nowrap">
                                                   Meter: {fmt(pair.volumeDispensed)} L
                                                 </span>
                                               )}
@@ -475,7 +475,7 @@ export function MeterReadingTable({
                         <Building2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                         <span className="truncate max-w-[160px]">{station?.name || reading.stationId}</span>
                       </div>
-                      <span className="text-xs font-mono font-semibold text-primary pl-5">
+                      <span className="text-xs tabular-nums font-semibold text-primary pl-5">
                         {shift?.shiftCode || reading.shiftId}
                       </span>
                     </div>
@@ -491,7 +491,7 @@ export function MeterReadingTable({
                     </span>
                   </TableCell>
                   <TableCell className="text-right" onClick={e => e.stopPropagation()}>
-                    <span className="font-mono font-semibold text-sm">{fmt(reading.readingValue)}</span>
+                    <span className="tabular-nums font-semibold text-sm">{fmt(reading.readingValue)}</span>
                     <div className="text-xs text-muted-foreground">Units / Litres</div>
                   </TableCell>
                   <TableCell onClick={e => e.stopPropagation()}>

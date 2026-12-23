@@ -286,3 +286,10 @@ main h1:not(:first-of-type), main [role="tabpanel"] h1 { font-size: 1.125rem; }
 @keyframes bunk-shimmer {
   to { transform: translateX(100%); }
 }
+
+@layer utilities {
+  .font-mono {
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+}

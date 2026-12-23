@@ -7,3 +7,10 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+# BunkOS Agent Guidelines
+
+- **Frontend:** Next.js App Router (`src/app/`), feature modules in `src/features/`, shared API client in `src/lib/api/client.ts` (`apiFetch`).
+- **Backend:** FastAPI in `backend/` (`main.py`, `database.py`, `cache.py`, `routers/*.py`). Run with `python -m uvicorn main:app --reload --port 8000` from `backend/`.
+- **Database & Cache:** Supabase (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`/`SUPABASE_ANON_KEY`) and optional Redis (`REDIS_URL` via `backend/cache.py`).
+- **Scope:** Keep changes minimal and targeted; avoid modifying unrelated dashboards or shared layouts unless requested.
