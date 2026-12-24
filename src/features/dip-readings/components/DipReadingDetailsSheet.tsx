@@ -98,7 +98,7 @@ export function DipReadingDetailsSheet({
                   Observed Temp
                 </p>
                 <p className="text-base font-semibold font-mono mt-1">
-                  {reading.temperatureC !== undefined
+                  {reading.temperatureC != null
                     ? `${reading.temperatureC.toFixed(1)} °C`
                     : "Not recorded"}
                 </p>
@@ -109,7 +109,7 @@ export function DipReadingDetailsSheet({
                   Observed Density
                 </p>
                 <p className="text-base font-semibold font-mono mt-1">
-                  {reading.densityObserved !== undefined
+                  {reading.densityObserved != null
                     ? `${reading.densityObserved.toFixed(1)} kg/m³`
                     : "Not recorded"}
                 </p>

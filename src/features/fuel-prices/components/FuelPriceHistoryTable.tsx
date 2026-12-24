@@ -97,7 +97,7 @@ export function FuelPriceHistoryTable({
                   <TableCell className="text-xs text-muted-foreground">
                     {rev.updatedByName}
                   </TableCell>
-                  <TableCell className="text-xs text-muted-foreground max-w-[260px] truncate">
+                  <TableCell className="text-xs text-muted-foreground min-w-[220px] whitespace-normal break-words">
                     {rev.reason}
                   </TableCell>
                 </TableRow>
