@@ -241,7 +241,7 @@ export const BUNKOS_NAVIGATION_ITEMS: NavItem[] = [
   },
   {
     id: "manager-sales",
-    label: "Sales & reconciliation",
+    label: "Sales & collections",
     href: ROUTES.MANAGER.SALES,
     icon: Receipt,
     group: "Shifts & stock",

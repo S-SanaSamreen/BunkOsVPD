@@ -156,7 +156,7 @@ export function SalesTable({
                   className="flex items-center gap-1.5 font-semibold text-xs text-foreground tracking-normal hover:text-primary transition-colors"
                   onClick={() => onSort("status")}
                 >
-                  <span>Reconciliation Status</span>
+                  <span>Collection Status</span>
                   {renderSortIcon("status")}
                 </button>
               </TableHead>

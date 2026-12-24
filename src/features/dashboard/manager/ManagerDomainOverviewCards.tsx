@@ -228,7 +228,7 @@ export function ManagerDomainOverviewCards({ stationId }: ManagerDomainOverviewC
                   <ClipboardCheck className="h-4 w-4" />
                 </div>
                 <CardTitle className="text-xs font-semibold text-foreground">
-                  Audit & Reconciliation
+                  Audit &amp; Cash Check
                 </CardTitle>
               </div>
               <Badge variant="outline" size="sm" className="font-mono text-xs">

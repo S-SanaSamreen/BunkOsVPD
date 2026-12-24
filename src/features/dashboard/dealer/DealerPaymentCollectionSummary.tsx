@@ -74,7 +74,7 @@ export function DealerPaymentCollectionSummary({
           </div>
           <Button asChild variant="outline" size="sm" className="h-7 text-xs gap-1">
             <Link href="/dealer/sales">
-              Reconciliations
+              Shift Checks
               <ChevronRight className="h-3 w-3" />
             </Link>
           </Button>

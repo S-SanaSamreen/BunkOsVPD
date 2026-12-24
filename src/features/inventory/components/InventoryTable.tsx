@@ -239,8 +239,8 @@ export function InventoryTable({
 
                   {/* Level Progress Bar & % */}
                   <TableCell>
-                    <div className="flex flex-col gap-1.5">
-                      <div className="flex items-center justify-between text-xs">
+                    <div className="flex flex-col gap-1.5 min-w-[140px]">
+                      <div className="flex items-center justify-between gap-2 text-xs whitespace-nowrap">
                         <span className="font-mono font-medium text-foreground">
                           {inv.stockLevelPercentage.toFixed(1)}%
                         </span>
