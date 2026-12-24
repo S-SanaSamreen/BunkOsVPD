@@ -528,6 +528,10 @@ def get_analytics_dashboard(
     _user: Dict[str, Any] = Depends(get_current_user),
 ):
     sid = stationId if stationId and stationId != "ALL" else None
+    cache_key = f"insights:dashboard:dealer:{sid or 'ALL'}"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
     ensure_station_inventory_initialized(sid)
 
     inv_q = supabase.table("fuel_inventory").select("*")
@@ -625,6 +629,10 @@ def get_dealer_dashboard(
     _user: Dict[str, Any] = Depends(get_current_user),
 ):
     sid = stationId if stationId and stationId != "ALL" else None
+    cache_key = f"insights:dashboard:dealer:{sid or 'ALL'}"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
     ensure_station_inventory_initialized(sid)
 
     stations = supabase.table("stations").select("*").execute().data or []
@@ -798,7 +806,7 @@ def get_dealer_dashboard(
 
     sales_trend = [{"label": st["code"], "value": st["todayRevenue"]} for st in station_perfs]
 
-    return {
+    result = {
         "stationId": stationId or "ALL",
         "dateRange": "Today",
         "metrics": {
@@ -850,6 +858,8 @@ def get_dealer_dashboard(
         ],
         "lastRefreshedAt": datetime.now(timezone.utc).strftime("%H:%M"),
     }
+    cache_set(cache_key, result, ttl_seconds=30)
+    return result
 
 
 @router.get("/dashboard/manager")
@@ -858,6 +868,10 @@ def get_manager_dashboard(
     _user: Dict[str, Any] = Depends(require_roles("STATION_MANAGER", "DEALER_OWNER", "SUPER_ADMIN")),
 ):
     require_station_access(stationId, _user)
+    cache_key = f"insights:dashboard:manager:{stationId}"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
     ensure_station_inventory_initialized(stationId)
     st_rows = supabase.table("stations").select("*").eq("id", stationId).limit(1).execute().data or []
     st_name = st_rows[0]["name"] if st_rows else "Highway Super Fuels"
@@ -1099,7 +1113,7 @@ def get_manager_dashboard(
         for a in audits
     ]
 
-    return {
+    result = {
         "stationId": stationId,
         "stationName": st_name,
         "activeShift": {
@@ -1166,6 +1180,8 @@ def get_manager_dashboard(
         "recentActivities": activities,
         "lastRefreshedAt": datetime.now(timezone.utc).strftime("%H:%M"),
     }
+    cache_set(cache_key, result, ttl_seconds=30)
+    return result
 
 
 @router.get("/dashboard/attendant")
@@ -1180,6 +1196,10 @@ def get_attendant_dashboard(
     sid = station_ids[0] if station_ids else "__unassigned__"
     if station_ids:
         require_station_access(sid, current_user)
+    cache_key = f"insights:dashboard:attendant:{uid}:{sid}"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
     st_rows = supabase.table("stations").select("name, code").eq("id", sid).limit(1).execute().data or []
     st_name = st_rows[0]["name"] if st_rows else "No station assigned"
     st_code = st_rows[0]["code"] if st_rows else ""
@@ -1328,7 +1348,7 @@ def get_attendant_dashboard(
             }
         )
 
-    return {
+    result = {
         "operatorId": uid,
         "operatorName": current_user.get("full_name") or current_user.get("name") or "Attendant",
         "stationName": st_name,
@@ -1362,6 +1382,8 @@ def get_attendant_dashboard(
         "alerts": [],
         "lastRefreshedAt": datetime.now(timezone.utc).strftime("%H:%M"),
     }
+    cache_set(cache_key, result, ttl_seconds=30)
+    return result
 
 
 @router.get("/dashboard/control")
@@ -1376,7 +1398,7 @@ def get_control_dashboard(_user: Dict[str, Any] = Depends(get_current_user)):
     issues = supabase.table("support_issues").select("status").execute().data or []
     audits = supabase.table("audit_logs").select("*").order("performed_at", desc=True).limit(10).execute().data or []
 
-    return {
+    result = {
         "metrics": {
             "activeDealers": {"id": "ctrl-orgs", "title": "Active Organizations", "value": str(sum(1 for o in orgs if o.get("status") == "Active"))},
             "connectedStations": {"id": "ctrl-stns", "title": "Connected Stations", "value": str(len(stations))},
@@ -1403,8 +1425,5 @@ def get_control_dashboard(_user: Dict[str, Any] = Depends(get_current_user)):
         "auditLogs": [],
         "lastRefreshedAt": datetime.now(timezone.utc).strftime("%H:%M"),
     }
-
-
-def _cache_control_result(result: Dict[str, Any]) -> Dict[str, Any]:
     cache_set("insights:dashboard:control", result, ttl_seconds=30)
     return result
