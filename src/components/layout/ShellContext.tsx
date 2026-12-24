@@ -5,8 +5,8 @@ import { UserRole, AppPlane } from "@/types/common";
 import { AuthUser } from "@/types/auth";
 import { FuelStationSummary } from "@/types/station";
 import { mockStations } from "@/mocks/stations";
-import { mockNotifications } from "@/mocks/notifications";
 import { SystemNotification } from "@/types/notification";
+import { apiFetch } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { stationService } from "@/features/stations/services/stationService";
 
@@ -93,7 +93,30 @@ export function ShellProvider({
   }, [auth.isAuthenticated, authUserId, authPreferredStationId]);
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
-  const [notifications, setNotifications] = React.useState<SystemNotification[]>(mockNotifications);
+  const [notifications, setNotifications] = React.useState<SystemNotification[]>([]);
+
+  React.useEffect(() => {
+    if (!auth.isAuthenticated || !authUserId) {
+      setNotifications([]);
+      return;
+    }
+    let active = true;
+    const loadNotifications = async () => {
+      try {
+        const qs = selectedStationId ? `?stationId=${encodeURIComponent(selectedStationId)}` : "";
+        const data = await apiFetch<SystemNotification[]>(`/notifications${qs}`);
+        if (active) setNotifications(data);
+      } catch {
+        // Keep current notifications on transient error
+      }
+    };
+    loadNotifications();
+    const timer = setInterval(loadNotifications, 30_000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [auth.isAuthenticated, authUserId, selectedStationId]);
 
   const currentStation = React.useMemo(() => {
     if (!selectedStationId) return null;
@@ -141,12 +164,15 @@ export function ShellProvider({
 
   const markAllNotificationsAsRead = React.useCallback(() => {
     setNotifications((prev) => prev.map((n) => ({ ...n, status: "READ" })));
-  }, []);
+    const qs = selectedStationId ? `?stationId=${encodeURIComponent(selectedStationId)}` : "";
+    apiFetch(`/notifications/read-all${qs}`, { method: "PATCH" }).catch(() => {});
+  }, [selectedStationId]);
 
   const markNotificationAsRead = React.useCallback((id: string) => {
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, status: "READ" } : n))
     );
+    apiFetch(`/notifications/${encodeURIComponent(id)}/read`, { method: "PATCH" }).catch(() => {});
   }, []);
 
   const unreadNotificationCount = React.useMemo(() => {

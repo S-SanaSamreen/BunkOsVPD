@@ -152,9 +152,22 @@ def submit_readings(shift_id: str, body: dict):
         "status": "Submitted", "return_reason": None, "updated_at": now
     }).eq("shift_id", shift_id).eq("reading_type", body["readingType"]).execute()
     if reading_type == "CLOSING":
-        sh_rows = supabase.table("shifts").select("station_id, shift_date").eq("id", shift_id).limit(1).execute().data or []
+        sh_rows = supabase.table("shifts").select("station_id, shift_date, shift_code").eq("id", shift_id).limit(1).execute().data or []
         if sh_rows and sh_rows[0].get("station_id") and sh_rows[0].get("shift_date"):
             sync_daily_fuel_register(sh_rows[0]["station_id"], sh_rows[0]["shift_date"])
+    else:
+        sh_rows = supabase.table("shifts").select("station_id, shift_code").eq("id", shift_id).limit(1).execute().data or []
+    if sh_rows:
+        from routers.notifications import create_notification
+        label = "Closing" if reading_type == "CLOSING" else "Opening"
+        create_notification(
+            notif_type="METER_READINGS_SUBMITTED",
+            title=f"{label} Meter Readings Submitted",
+            message=f"{label} meter readings for shift {sh_rows[0].get('shift_code') or shift_id} have been submitted.",
+            station_id=sh_rows[0].get("station_id"),
+            recipient_roles=["STATION_MANAGER"],
+            action_url="/manager/meter-readings",
+        )
     return result.data or []
 
 
