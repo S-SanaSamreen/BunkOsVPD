@@ -122,7 +122,7 @@ export function ManagerDashboardView() {
                   )}
                   <Button variant="ghost" size="sm" asChild className="h-7 px-2 text-xs gap-1">
                     <Link href={ROUTES.MANAGER.SALES}>
-                      <span>Sales &amp; Reconciliation</span>
+                      <span>Sales &amp; Collections</span>
                       <ChevronRight className="h-3.5 w-3.5" />
                     </Link>
                   </Button>

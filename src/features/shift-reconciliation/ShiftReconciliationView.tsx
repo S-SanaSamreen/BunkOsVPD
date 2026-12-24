@@ -196,7 +196,7 @@ export function ShiftReconciliationView({ stationId = "stn-01" }: { stationId?: 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Shift Meter & Collection Reconciliation"
+        title="Shift Sales & Collection Check"
         description="Per-shift nozzle readings, expected collection (volume × price), vs actual submitted amount. Exceptions flagged automatically."
         actions={
           isLoading ? <Skeleton className="h-6 w-24 rounded-full" /> : error ? null : exceptions > 0 ? (

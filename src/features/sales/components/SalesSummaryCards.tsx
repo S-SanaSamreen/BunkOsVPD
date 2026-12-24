@@ -57,7 +57,7 @@ export function SalesSummaryCards({
       />
 
       <MetricCard
-        title="Pending Reconciliation"
+        title="Pending Verification"
         value={summary.pendingReconciliation}
         secondaryValue="Awaiting manager sign-off"
         icon={<Clock className="h-4 w-4 text-amber-600 dark:text-amber-400" />}
