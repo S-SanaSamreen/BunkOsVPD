@@ -9,8 +9,19 @@ from supabase import Client, create_client
 
 load_dotenv()
 
-SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
-SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.environ["SUPABASE_ANON_KEY"]
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+if not SUPABASE_URL:
+    raise RuntimeError("SUPABASE_URL must be configured.")
+
+SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+if not SUPABASE_SERVICE_ROLE_KEY:
+    raise RuntimeError(
+        "SUPABASE_SERVICE_ROLE_KEY must be configured; refusing to fall back to SUPABASE_ANON_KEY."
+    )
+
+# Preserved only for explicitly intended public-client use (never used for backend DB ops).
+SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "").strip() or None
+SUPABASE_KEY = SUPABASE_SERVICE_ROLE_KEY
 
 
 class _ThreadLocalSupabaseProxy:

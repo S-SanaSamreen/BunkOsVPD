@@ -32,12 +32,33 @@ from routers import (
 
 app = FastAPI(title="BunkOS API", version="1.0.0")
 
-# CORS Configuration - Allow all origins for development and production
-# In production, you should restrict this to specific domains
+def _parse_cors_config() -> tuple[list[str], bool]:
+    raw_origins = os.getenv("CORS_ORIGINS", "")
+    origins = [origin.strip().rstrip("/") for origin in raw_origins.split(",") if origin.strip()]
+    requested_credentials = os.getenv("CORS_ALLOW_CREDENTIALS", "false").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+
+    if not origins:
+        # Preserve reachability when CORS_ORIGINS is not yet set, while never enabling
+        # credentials with a wildcard origin (frontend uses Bearer Authorization headers).
+        return ["*"], False
+
+    if "*" in origins:
+        return ["*"], False
+
+    return origins, requested_credentials
+
+
+cors_origins, cors_allow_credentials = _parse_cors_config()
+
+# CORS Configuration — set CORS_ORIGINS to comma-separated exact frontend origins.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Allows all origins - fix for CORS policy
-    allow_credentials=True,
+    allow_origins=cors_origins,
+    allow_credentials=cors_allow_credentials,
     allow_methods=["*"],
     allow_headers=["*"],
 )
