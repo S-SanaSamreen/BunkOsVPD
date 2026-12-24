@@ -5,6 +5,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from auth_utils import get_authorized_station_ids, get_current_user, require_roles, require_station_access, resolve_dealer_id
+from cache import cache_get, cache_set, cache_delete_prefix
 from database import supabase
 
 router = APIRouter(prefix="/stations", tags=["stations"])
@@ -81,6 +82,11 @@ def get_stations(
     if status_filter and status_filter != "ALL":
         query = query.eq("status", status_filter)
 
+    cache_key = f"stations:{dealerId or _user.get('role')}:{status_filter or 'ALL'}:{city or 'ALL'}:{search or ''}:{','.join(sorted(allowed_station_ids)) if allowed_station_ids is not None else 'ALL'}"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
+
     rows = (query.order("created_at", desc=True).execute().data) or []
 
     if city and city != "ALL":
@@ -97,7 +103,9 @@ def get_stations(
         ]
 
     counts = _compute_equipment_counts()
-    return [_serialize_station(r, counts) for r in rows]
+    result = [_serialize_station(r, counts) for r in rows]
+    cache_set(cache_key, result, ttl_seconds=300)
+    return result
 
 
 @router.get("/summary")
@@ -187,6 +195,7 @@ def create_station(
         "updated_at": now,
     }
     inserted = supabase.table("stations").insert(row).execute().data
+    cache_delete_prefix("stations:")
     return _serialize_station(inserted[0])
 
 
@@ -229,6 +238,8 @@ def update_station(
         "updated_at": now,
     }
     updated = supabase.table("stations").update(updates).eq("id", station_id).execute().data
+    cache_delete_prefix("stations:")
+    cache_delete_prefix("station_name:")
     counts = _compute_equipment_counts()
     return _serialize_station(updated[0], counts)
 
