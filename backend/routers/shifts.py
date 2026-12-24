@@ -123,6 +123,16 @@ def create_shift(body: dict):
     result = supabase.table("shifts").insert(row).execute()
     if not result.data:
         raise HTTPException(status_code=500, detail="Failed to create shift")
+    from routers.notifications import create_notification
+    create_notification(
+        notif_type="SHIFT_ASSIGNED",
+        title="New Shift Assigned",
+        message=f"You have been assigned to shift {code} ({body['shiftDate']} {body['startTime']}–{body['endTime']}).",
+        station_id=body["stationId"],
+        recipient_roles=["PUMP_OPERATOR"],
+        action_url="/attendant/shifts",
+        user_ids=row["attendant_ids"] or None,
+    )
     return result.data[0]
 
 
@@ -148,7 +158,17 @@ def update_shift(shift_id: str, body: dict):
 def start_shift(shift_id: str):
     now = datetime.utcnow().isoformat()
     result = supabase.table("shifts").update({"status": "Open", "started_at": now, "updated_at": now}).eq("id", shift_id).execute()
-    return _first_or_404(result)
+    shift = _first_or_404(result)
+    from routers.notifications import create_notification
+    create_notification(
+        notif_type="SHIFT_STARTED",
+        title="Shift Started",
+        message=f"Shift {shift.get('shift_code') or shift_id} has been started by the attendant.",
+        station_id=shift.get("station_id"),
+        recipient_roles=["STATION_MANAGER"],
+        action_url="/manager/shifts",
+    )
+    return shift
 
 
 def _deduct_shift_inventory(shift_id: str, station_id: str, now_iso: str) -> None:
@@ -264,7 +284,17 @@ def submit_shift(shift_id: str, body: dict = {}):
             _deduct_shift_inventory(shift_id, existing["station_id"], now)
         except Exception:
             pass
-    return _first_or_404(result)
+    shift = _first_or_404(result)
+    from routers.notifications import create_notification
+    create_notification(
+        notif_type="SHIFT_SUBMITTED",
+        title="Shift Submitted for Verification",
+        message=f"Shift {shift.get('shift_code') or shift_id} has been submitted by the attendant.",
+        station_id=shift.get("station_id"),
+        recipient_roles=["STATION_MANAGER"],
+        action_url="/manager/verification",
+    )
+    return shift
 
 
 @router.patch("/{shift_id}/begin-verification")
@@ -281,7 +311,18 @@ def verify_shift(shift_id: str, body: dict = {}):
     notes = body.get("notes")
     updated_notes = f"{existing['notes']} | Verification: {notes}" if notes and existing.get("notes") else notes or existing.get("notes")
     result = supabase.table("shifts").update({"status": "Verified", "verified_at": now, "updated_at": now, "notes": updated_notes}).eq("id", shift_id).execute()
-    return _first_or_404(result)
+    shift = _first_or_404(result)
+    from routers.notifications import create_notification
+    create_notification(
+        notif_type="SHIFT_VERIFIED",
+        title="Shift Submission & Payment Verified",
+        message=f"Shift {shift.get('shift_code') or shift_id} submission and payment have been verified by the Station Manager.",
+        station_id=shift.get("station_id"),
+        recipient_roles=["PUMP_OPERATOR"],
+        action_url="/attendant/shifts",
+        user_ids=shift.get("attendant_ids") or None,
+    )
+    return shift
 
 
 @router.patch("/{shift_id}/return")

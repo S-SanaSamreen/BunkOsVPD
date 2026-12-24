@@ -274,7 +274,17 @@ def submit_reconciliation(shift_id: str, scope: Optional[str] = None):
         updates["expected_amount"] = exp_val
         updates["variance"] = round(recorded - exp_val, 2)
     result = supabase.table("payment_reconciliations").update(updates).eq("id", row["id"]).execute()
-    return _first_or_404(result)
+    rec = _first_or_404(result)
+    from routers.notifications import create_notification
+    create_notification(
+        notif_type="PAYMENT_SUBMITTED",
+        title="Shift Payment Submitted",
+        message=f"Payment collection of ₹{float(rec.get('recorded_amount') or 0):,.2f} for shift {shift_id} has been submitted.",
+        station_id=rec.get("station_id"),
+        recipient_roles=["STATION_MANAGER"],
+        action_url="/manager/sales",
+    )
+    return rec
 
 
 @router.patch("/shift/{shift_id}/begin")
@@ -307,7 +317,18 @@ def reconcile(shift_id: str, body: dict):
     })
     upd = upd.eq("id", rec_id) if rec_id else upd.eq("shift_id", shift_id)
     result = upd.execute()
-    return _first_or_404(result)
+    rec = _first_or_404(result)
+    from routers.notifications import create_notification
+    create_notification(
+        notif_type="SHIFT_VERIFIED",
+        title="Shift & Payment Verified",
+        message=f"Your shift submission and payment collection for shift {shift_id} have been verified by the Station Manager.",
+        station_id=rec.get("station_id"),
+        recipient_roles=["PUMP_OPERATOR"],
+        severity="INFO",
+        action_url="/attendant/sales",
+    )
+    return rec
 
 
 @router.patch("/shift/{shift_id}/return")
@@ -319,4 +340,15 @@ def return_reconciliation(shift_id: str, body: dict):
     })
     upd = upd.eq("id", rec_id) if rec_id else upd.eq("shift_id", shift_id)
     result = upd.execute()
-    return _first_or_404(result)
+    rec = _first_or_404(result)
+    from routers.notifications import create_notification
+    create_notification(
+        notif_type="SHIFT_VERIFIED",
+        title="Shift & Payment Verified",
+        message=f"Your shift submission and payment collection for shift {shift_id} have been verified by the Station Manager.",
+        station_id=rec.get("station_id"),
+        recipient_roles=["PUMP_OPERATOR"],
+        severity="INFO",
+        action_url="/attendant/sales",
+    )
+    return rec

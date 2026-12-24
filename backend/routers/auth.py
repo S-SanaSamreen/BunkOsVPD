@@ -2,7 +2,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 
 from auth_utils import (
     JWT_EXPIRE_SECONDS,
@@ -15,6 +15,7 @@ from auth_utils import (
     serialize_auth_user,
     verify_password,
 )
+from cache import cache_get, cache_set
 from database import supabase
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -24,9 +25,16 @@ def _resolve_station_name(user_row: Dict[str, Any]) -> Optional[str]:
     assigned = user_row.get("assigned_stations") or user_row.get("station_ids") or []
     if not assigned:
         return None
-    res = supabase.table("stations").select("name").eq("id", assigned[0]).limit(1).execute()
+    station_id = assigned[0]
+    cache_key = f"station_name:{station_id}"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached or None
+    res = supabase.table("stations").select("name").eq("id", station_id).limit(1).execute()
     rows = res.data or []
-    return rows[0]["name"] if rows else None
+    name = rows[0]["name"] if rows else ""
+    cache_set(cache_key, name, ttl_seconds=300)
+    return name or None
 
 
 def _build_token_bundle(user_row: Dict[str, Any], expires_in: int = JWT_EXPIRE_SECONDS) -> Dict[str, Any]:
@@ -54,25 +62,27 @@ def _find_user_by_identifier(identifier: str) -> Optional[Dict[str, Any]]:
     if not ident:
         return None
 
-    res = supabase.table("users").select("*").execute()
-    rows = res.data or []
-    for row in rows:
-        email = (row.get("email") or "").lower()
-        phone = (row.get("phone") or "").strip().lower()
-        if email == ident or (phone and phone == ident):
-            return row
+    if "@" in ident:
+        rows = supabase.table("users").select("*").ilike("email", ident).limit(1).execute().data or []
+        return rows[0] if rows else None
 
-    if "@" not in ident:
-        for row in rows:
-            email = (row.get("email") or "").lower()
-            if email.startswith(ident):
-                return row
+    rows = supabase.table("users").select("*").eq("phone", identifier.strip()).limit(1).execute().data or []
+    if rows:
+        return rows[0]
 
-    return None
+    rows = supabase.table("users").select("*").ilike("email", f"{ident}%").limit(1).execute().data or []
+    return rows[0] if rows else None
+
+
+def _update_last_active(user_id: str, now_iso: str) -> None:
+    try:
+        supabase.table("users").update({"last_active_at": now_iso, "updated_at": now_iso}).eq("id", user_id).execute()
+    except Exception:
+        pass
 
 
 @router.post("/login")
-def login(body: Dict[str, Any]):
+def login(body: Dict[str, Any], background_tasks: BackgroundTasks):
     identifier = str(body.get("identifier") or "")
     password = str(body.get("password") or "")
     remember_me = bool(body.get("rememberMe", False))
@@ -91,7 +101,7 @@ def login(body: Dict[str, Any]):
         )
 
     now_iso = datetime.now(timezone.utc).isoformat()
-    supabase.table("users").update({"last_active_at": now_iso, "updated_at": now_iso}).eq("id", user_row["id"]).execute()
+    background_tasks.add_task(_update_last_active, user_row["id"], now_iso)
     user_row["last_active_at"] = now_iso
 
     station_name = _resolve_station_name(user_row)
