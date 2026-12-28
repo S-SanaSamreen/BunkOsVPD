@@ -1,5 +1,5 @@
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -193,7 +193,7 @@ def get_dashboard_overview(
         "recentOrganizations": [_serialize_org(o) for o in orgs[:5]],
         "recentAuditLogs": [_serialize_platform_audit(a, org_names) for a in audits[:5]],
         "recentSupportIssues": [_serialize_support_issue(i) for i in issues[:5]],
-        "lastRefreshedAt": datetime.now(timezone.utc).strftime("%H:%M"),
+        "lastRefreshedAt": datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%I:%M %p"),
     }
 
 
