@@ -30,8 +30,8 @@ interface StatusConfig {
 const statusConfigurations: Record<BunkOSStatus, StatusConfig> = {
   Active: {
     icon: CheckCircle2,
-    classes: "bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800",
-    iconClasses: "text-emerald-600 dark:text-emerald-400",
+    classes: "!bg-emerald-50 !text-emerald-800 !border-emerald-300",
+    iconClasses: "!text-emerald-600",
   },
   Inactive: {
     icon: MinusCircle,

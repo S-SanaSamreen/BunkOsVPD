@@ -4,7 +4,6 @@ import * as React from "react";
 import { UserRole, AppPlane } from "@/types/common";
 import { AuthUser } from "@/types/auth";
 import { FuelStationSummary } from "@/types/station";
-import { mockStations } from "@/mocks/stations";
 import { SystemNotification } from "@/types/notification";
 import { apiFetch } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/AuthContext";
@@ -39,8 +38,8 @@ export function ShellProvider({
   children: React.ReactNode;
 }) {
   const auth = useAuth();
-  const [stations, setStations] = React.useState<FuelStationSummary[]>(mockStations);
-  const [selectedStationId, setSelectedStationId] = React.useState<string | null>("stn-01");
+  const [stations, setStations] = React.useState<FuelStationSummary[]>([]);
+  const [selectedStationId, setSelectedStationId] = React.useState<string | null>(null);
   const [isStationLoading, setIsStationLoading] = React.useState(false);
 
   const authUserId = auth.user?.id;
@@ -57,7 +56,13 @@ export function ShellProvider({
       }
       try {
         const fetched = await stationService.getStations();
-        if (!active || !fetched.length) return;
+        if (!active) return;
+        if (!fetched.length) {
+          hasLoadedStationsRef.current = true;
+          setStations([]);
+          setSelectedStationId(null);
+          return;
+        }
         const summaries: FuelStationSummary[] = fetched.map((s) => ({
           id: s.id,
           name: s.name,
