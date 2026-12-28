@@ -167,7 +167,7 @@ export function ControlStationsView() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-[120px]">Station Code</TableHead>
+                  <TableHead className="whitespace-nowrap">Station Code</TableHead>
                   <TableHead>Station Name</TableHead>
                   <TableHead>Tenant Organization</TableHead>
                   <TableHead>Location</TableHead>
@@ -183,8 +183,8 @@ export function ControlStationsView() {
                     className="cursor-pointer hover:bg-muted/40 transition-colors"
                     onClick={() => handleOpenDetails(stn)}
                   >
-                    <TableCell className="font-mono text-xs font-semibold text-foreground">
-                      <span className="bg-muted px-2 py-0.5 rounded border border-border">
+                    <TableCell className="font-mono text-xs font-semibold text-foreground whitespace-nowrap">
+                      <span className="inline-block bg-muted px-2 py-0.5 rounded border border-border whitespace-nowrap">
                         {stn.code}
                       </span>
                     </TableCell>

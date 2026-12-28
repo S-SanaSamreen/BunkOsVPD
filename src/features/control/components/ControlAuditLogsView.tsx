@@ -133,8 +133,8 @@ export function ControlAuditLogsView() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-[160px]">Timestamp</TableHead>
-                <TableHead>Actor / Role</TableHead>
+                <TableHead className="whitespace-nowrap">Timestamp</TableHead>
+                <TableHead className="whitespace-nowrap">Actor / Role</TableHead>
                 <TableHead>Action</TableHead>
                 <TableHead>Target Tenant</TableHead>
                 <TableHead>Resource</TableHead>
@@ -159,12 +159,15 @@ export function ControlAuditLogsView() {
                       </p>
                     </div>
                   </TableCell>
-                  <TableCell className="text-xs">
-                    <p className="font-medium text-foreground">{log.actor}</p>
-                    <p className="text-xs text-muted-foreground font-mono">{log.actorRole}</p>
+                  <TableCell className="text-xs whitespace-nowrap">
+                    <p className="font-medium text-foreground whitespace-nowrap">{log.actor}</p>
+                    <p className="text-xs text-muted-foreground font-mono whitespace-nowrap">{log.actorRole}</p>
                   </TableCell>
-                  <TableCell className="font-mono text-xs font-semibold text-foreground">
-                    <span className="bg-muted px-2 py-0.5 rounded border border-border">
+                  <TableCell className="font-mono text-[11px] font-medium text-foreground">
+                    <span
+                      title={log.action}
+                      className="inline-block max-w-[180px] truncate bg-muted px-1.5 py-0.5 rounded border border-border align-middle"
+                    >
                       {log.action}
                     </span>
                   </TableCell>

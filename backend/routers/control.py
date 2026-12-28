@@ -107,14 +107,30 @@ def _serialize_support_issue(row: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _infer_actor_role(actor: str) -> str:
+    low = (actor or "").lower()
+    if "attendant" in low or "usr-op-" in low or "operator" in low:
+        return "Pump Attendant"
+    if "manager" in low:
+        return "Station Manager"
+    if "dealer" in low:
+        return "Dealer Owner"
+    if "auditor" in low:
+        return "Compliance Auditor"
+    if "support" in low:
+        return "Support Agent"
+    return "Super Admin"
+
+
 def _serialize_platform_audit(row: Dict[str, Any], org_names: Dict[str, str]) -> Dict[str, Any]:
     org_id = row.get("dealer_id")
+    actor = row.get("performed_by") or "Control Admin"
     return {
         "id": row["id"],
         "timestamp": row.get("performed_at"),
-        "actor": row.get("performed_by") or "Control Admin",
+        "actor": actor,
         "actorEmail": "admin@bunkos.com",
-        "actorRole": "Super Admin",
+        "actorRole": _infer_actor_role(actor),
         "action": f'{row.get("entity_type", "SYSTEM")}_{row.get("action", "UPDATED")}',
         "organizationId": org_id,
         "organizationName": org_names.get(org_id or "", "Platform"),
@@ -131,7 +147,7 @@ def get_dashboard_overview(
     _user: Dict[str, Any] = Depends(require_roles("SUPER_ADMIN", "SUPPORT_AGENT", "COMPLIANCE_AUDITOR")),
 ):
     orgs = supabase.table("organizations").select("*").execute().data or []
-    stations = supabase.table("stations").select("id, status").execute().data or []
+    stations = supabase.table("stations").select("id, status, created_at").execute().data or []
     users = supabase.table("users").select("id, status").execute().data or []
     subs = supabase.table("organization_subscriptions").select("status").execute().data or []
     issues = supabase.table("support_issues").select("*").order("created_at", desc=True).execute().data or []
@@ -140,6 +156,21 @@ def get_dashboard_overview(
     org_names = {o["id"]: o["name"] for o in orgs}
     plan_counts = Counter(o.get("subscription_plan") or "Starter" for o in orgs)
     total_orgs = len(orgs) or 1
+
+    # Build real 6-month cumulative station growth trend from stations.created_at
+    now_dt = datetime.now(timezone.utc)
+    month_buckets = []
+    for offset in range(5, -1, -1):
+        total_months = (now_dt.year * 12 + (now_dt.month - 1)) - offset
+        y, m = divmod(total_months, 12)
+        m += 1
+        month_dt = datetime(y, m, 1, tzinfo=timezone.utc)
+        ym = f"{y:04d}-{m:02d}"
+        count = sum(
+            1 for s in stations
+            if not s.get("created_at") or str(s["created_at"])[:7] <= ym
+        )
+        month_buckets.append({"label": month_dt.strftime("%b"), "value": count})
 
     return {
         "metrics": {
@@ -154,14 +185,7 @@ def get_dashboard_overview(
             "pastDueOrganizations": sum(1 for o in orgs if o.get("subscription_status") == "Past Due" or o.get("status") == "Suspended"),
             "openSupportTickets": sum(1 for t in issues if t.get("status") not in {"RESOLVED", "CLOSED"}),
         },
-        "growthTrend": [
-            {"label": "May", "value": max(1, len(orgs) - 2)},
-            {"label": "Jun", "value": max(1, len(orgs) - 1)},
-            {"label": "Jul", "value": len(orgs)},
-            {"label": "Aug", "value": len(orgs)},
-            {"label": "Sep", "value": len(orgs)},
-            {"label": "Oct", "value": len(orgs)},
-        ],
+        "growthTrend": month_buckets,
         "subscriptionDistribution": [
             {"label": plan, "value": count, "formattedValue": f"{round((count / total_orgs) * 100)}% ({count})"}
             for plan, count in plan_counts.items()
@@ -516,6 +540,26 @@ def change_organization_subscription(
     }
     inserted = supabase.table("organization_subscriptions").insert(new_sub).execute().data[0]
     return _serialize_subscription(inserted)
+
+
+@router.get("/my-features")
+def get_my_features(current_user: Dict[str, Any] = Depends(get_current_user)):
+    """Return disabled feature keys for the current user's organization."""
+    if current_user.get("role") == "SUPER_ADMIN":
+        return {"disabledFeatures": []}
+
+    feat_rows = supabase.table("platform_features").select("key, global_status").execute().data or []
+    all_keys = {r["key"] for r in feat_rows if r.get("key")}
+    disabled = {r["key"] for r in feat_rows if r.get("global_status") == "DISABLED" and r.get("key")}
+
+    dealer_id = current_user.get("dealer_id")
+    if dealer_id:
+        orgs = supabase.table("organizations").select("enabled_features").eq("id", dealer_id).limit(1).execute().data or []
+        if orgs and isinstance(orgs[0].get("enabled_features"), list):
+            org_enabled = set(orgs[0]["enabled_features"])
+            disabled |= (all_keys - org_enabled)
+
+    return {"disabledFeatures": sorted(disabled)}
 
 
 @router.get("/features")
