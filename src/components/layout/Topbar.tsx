@@ -15,7 +15,7 @@ interface TopbarProps {
 }
 
 export function Topbar({ className }: TopbarProps) {
-  const { setMobileMenuOpen } = useShell();
+  const { setMobileMenuOpen, plane } = useShell();
 
   return (
     <header
@@ -43,15 +43,18 @@ export function Topbar({ className }: TopbarProps) {
 
       {/* Right section: Station Selector, Notifications, User Menu */}
       <div className="flex items-center gap-1 sm:gap-3 min-w-0">
-        {/* Station Selector is relevant for Web Plane and scoped Control views */}
-        <div className="hidden sm:block">
-          <StationSelector />
-        </div>
+        {plane !== "CONTROL" && (
+          <>
+            <div className="hidden sm:block">
+              <StationSelector />
+            </div>
 
-        {/* Compact Station icon on extra small screens (<640px) */}
-        <div className="sm:hidden min-w-0">
-          <StationSelector showLocation={false} />
-        </div>
+            {/* Compact Station icon on extra small screens (<640px) */}
+            <div className="sm:hidden min-w-0">
+              <StationSelector showLocation={false} />
+            </div>
+          </>
+        )}
 
         <NotificationBell />
 

@@ -1,5 +1,5 @@
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -856,7 +856,7 @@ def get_dealer_dashboard(
             }
             for a in audits_rows
         ],
-        "lastRefreshedAt": datetime.now(timezone.utc).strftime("%H:%M"),
+        "lastRefreshedAt": datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%I:%M %p"),
     }
     cache_set(cache_key, result, ttl_seconds=30)
     return result
@@ -1178,7 +1178,7 @@ def get_manager_dashboard(
         "paymentCollections": payment_collections,
         "alerts": alerts,
         "recentActivities": activities,
-        "lastRefreshedAt": datetime.now(timezone.utc).strftime("%H:%M"),
+        "lastRefreshedAt": datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%I:%M %p"),
     }
     cache_set(cache_key, result, ttl_seconds=30)
     return result
@@ -1380,7 +1380,7 @@ def get_attendant_dashboard(
         },
         "recentSlips": recent_slips,
         "alerts": [],
-        "lastRefreshedAt": datetime.now(timezone.utc).strftime("%H:%M"),
+        "lastRefreshedAt": datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%I:%M %p"),
     }
     cache_set(cache_key, result, ttl_seconds=30)
     return result
@@ -1423,7 +1423,7 @@ def get_control_dashboard(_user: Dict[str, Any] = Depends(get_current_user)):
         ],
         "alerts": [],
         "auditLogs": [],
-        "lastRefreshedAt": datetime.now(timezone.utc).strftime("%H:%M"),
+        "lastRefreshedAt": datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%I:%M %p"),
     }
     cache_set("insights:dashboard:control", result, ttl_seconds=30)
     return result

@@ -405,4 +405,20 @@ def record_payment(
         }
     ).eq("id", customer_id).execute()
 
+    try:
+        supabase.table("audit_logs").insert({
+            "id": f"audit-cpay-{ts}",
+            "dealer_id": dealer_id,
+            "station_id": station_id,
+            "entity_type": "CREDIT_PAYMENT",
+            "entity_id": inserted_pay["id"],
+            "action": "RECORDED",
+            "description": f"Khata payment of ₹{amount:,.2f} recorded for customer {customer.get('customer_name') or customer_id}",
+            "performed_by": recorded_by,
+            "performed_at": now_iso,
+            "severity": "LOW",
+        }).execute()
+    except Exception:
+        pass
+
     return _serialize_payment(inserted_pay)

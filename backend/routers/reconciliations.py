@@ -284,6 +284,22 @@ def submit_reconciliation(shift_id: str, scope: Optional[str] = None):
         recipient_roles=["STATION_MANAGER"],
         action_url="/manager/sales",
     )
+    try:
+        ts = int(datetime.utcnow().timestamp() * 1000)
+        supabase.table("audit_logs").insert({
+            "id": f"audit-pay-sub-{ts}",
+            "dealer_id": rec.get("dealer_id") or "dealer-01",
+            "station_id": rec.get("station_id"),
+            "entity_type": "PAYMENT_RECONCILIATION",
+            "entity_id": rec.get("id") or shift_id,
+            "action": "SUBMITTED",
+            "description": f"Payment collection of ₹{float(rec.get('recorded_amount') or 0):,.2f} submitted for shift {shift_id}",
+            "performed_by": rec.get("recorded_by") or "attendant",
+            "performed_at": now,
+            "severity": "LOW",
+        }).execute()
+    except Exception:
+        pass
     return rec
 
 
@@ -328,6 +344,22 @@ def reconcile(shift_id: str, body: dict):
         severity="INFO",
         action_url="/attendant/sales",
     )
+    try:
+        ts = int(datetime.utcnow().timestamp() * 1000)
+        supabase.table("audit_logs").insert({
+            "id": f"audit-pay-rec-{ts}",
+            "dealer_id": rec.get("dealer_id") or "dealer-01",
+            "station_id": rec.get("station_id"),
+            "entity_type": "PAYMENT_RECONCILIATION",
+            "entity_id": rec.get("id") or shift_id,
+            "action": "RECONCILED",
+            "description": f"Payment collection of ₹{float(rec.get('recorded_amount') or 0):,.2f} verified for shift {shift_id}",
+            "performed_by": body.get("reconciledBy") or "manager",
+            "performed_at": now,
+            "severity": "LOW",
+        }).execute()
+    except Exception:
+        pass
     return rec
 
 
@@ -343,12 +375,28 @@ def return_reconciliation(shift_id: str, body: dict):
     rec = _first_or_404(result)
     from routers.notifications import create_notification
     create_notification(
-        notif_type="SHIFT_VERIFIED",
-        title="Shift & Payment Verified",
-        message=f"Your shift submission and payment collection for shift {shift_id} have been verified by the Station Manager.",
+        notif_type="PAYMENT_RETURNED",
+        title="Payment Returned for Revision",
+        message=f"Payment collection for shift {shift_id} was returned: {body.get('reason') or 'Please review and resubmit.'}",
         station_id=rec.get("station_id"),
         recipient_roles=["PUMP_OPERATOR"],
-        severity="INFO",
+        severity="WARNING",
         action_url="/attendant/sales",
     )
+    try:
+        ts = int(datetime.utcnow().timestamp() * 1000)
+        supabase.table("audit_logs").insert({
+            "id": f"audit-pay-ret-{ts}",
+            "dealer_id": rec.get("dealer_id") or "dealer-01",
+            "station_id": rec.get("station_id"),
+            "entity_type": "PAYMENT_RECONCILIATION",
+            "entity_id": rec.get("id") or shift_id,
+            "action": "RETURNED",
+            "description": f"Payment collection for shift {shift_id} returned: {body.get('reason') or ''}",
+            "performed_by": body.get("returnedBy") or "manager",
+            "performed_at": now,
+            "severity": "MEDIUM",
+        }).execute()
+    except Exception:
+        pass
     return rec
