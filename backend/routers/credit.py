@@ -4,11 +4,21 @@ import random
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from auth_utils import require_roles, resolve_dealer_id
+from auth_utils import get_authorized_station_ids, require_roles, resolve_dealer_id
 from database import supabase
 
 router = APIRouter(prefix="/credit", tags=["credit"])
 _CREDIT_ROLES = ("DEALER_OWNER", "STATION_MANAGER", "SUPER_ADMIN")
+
+
+def _apply_manager_station_scope(query, current_user: Dict[str, Any]):
+    """Restrict STATION_MANAGER queries to their assigned stations only."""
+    if current_user.get("role") == "STATION_MANAGER":
+        allowed = get_authorized_station_ids(current_user)
+        if not allowed:
+            return None
+        return query.in_("station_id", sorted(allowed))
+    return query
 
 
 def _customer_query_for_user(customer_id: str, current_user: Dict[str, Any]):
@@ -91,6 +101,9 @@ def get_customers(
 ):
     query = supabase.table("credit_customers").select("*")
     query = query.eq("dealer_id", resolve_dealer_id(dealerId, _user))
+    query = _apply_manager_station_scope(query, _user)
+    if query is None:
+        return []
     if status_filter and status_filter != "ALL":
         query = query.eq("status", status_filter)
     if customerType and customerType != "ALL":
@@ -123,7 +136,8 @@ def get_summary_metrics(
 ):
     query = supabase.table("credit_customers").select("*")
     query = query.eq("dealer_id", resolve_dealer_id(dealerId, _user))
-    rows = query.execute().data or []
+    query = _apply_manager_station_scope(query, _user)
+    rows = (query.execute().data or []) if query is not None else []
 
     total_limit = sum(float(r.get("credit_limit") or 0) for r in rows)
     total_outstanding = sum(float(r.get("current_outstanding") or 0) for r in rows)
@@ -148,6 +162,9 @@ def get_transactions(
 ):
     query = supabase.table("credit_transactions").select("*")
     query = query.eq("dealer_id", resolve_dealer_id(dealerId, _user))
+    query = _apply_manager_station_scope(query, _user)
+    if query is None:
+        return []
     if customerId:
         query = query.eq("customer_id", customerId)
     rows = query.order("transaction_date", desc=True).execute().data or []
@@ -162,6 +179,9 @@ def get_payments(
 ):
     query = supabase.table("credit_payments").select("*")
     query = query.eq("dealer_id", resolve_dealer_id(dealerId, _user))
+    query = _apply_manager_station_scope(query, _user)
+    if query is None:
+        return []
     if customerId:
         query = query.eq("customer_id", customerId)
     rows = query.order("payment_date", desc=True).execute().data or []
@@ -221,11 +241,14 @@ def create_customer(
         raise HTTPException(status_code=409, detail=f"Customer Code {code} already exists.")
 
     limit_val = float(body.get("creditLimit") or 0)
+    assigned_stations = current_user.get("assigned_stations") or current_user.get("station_ids") or []
+    station_id = body.get("stationId") or (assigned_stations[0] if assigned_stations else None)
     now_iso = datetime.now(timezone.utc).isoformat()
     ts = int(datetime.now(timezone.utc).timestamp() * 1000)
     row = {
         "id": f"cust-{ts}",
         "dealer_id": dealer_id,
+        "station_id": station_id,
         "customer_code": code,
         "customer_name": name,
         "customer_type": body.get("customerType") or "BUSINESS",
@@ -337,9 +360,12 @@ def record_payment(
     year = datetime.now(timezone.utc).year
     suffix = random.randint(1000, 9999)
 
+    assigned_stations = current_user.get("assigned_stations") or current_user.get("station_ids") or []
+    station_id = body.get("stationId") or customer.get("station_id") or (assigned_stations[0] if assigned_stations else None)
     pay_row = {
         "id": f"pay-{ts}",
         "dealer_id": dealer_id,
+        "station_id": station_id,
         "customer_id": customer_id,
         "payment_number": f"CPY-{year}-{suffix}",
         "payment_date": body.get("paymentDate") or now_iso,
@@ -355,6 +381,7 @@ def record_payment(
     txn_row = {
         "id": f"txn-{ts}",
         "dealer_id": dealer_id,
+        "station_id": station_id,
         "customer_id": customer_id,
         "transaction_number": f"CTX-{year}-{suffix}",
         "transaction_date": body.get("paymentDate") or now_iso,

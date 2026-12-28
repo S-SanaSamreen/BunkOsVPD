@@ -7,8 +7,6 @@ import { useDashboardData } from "@/features/dashboard/hooks/useDashboardData";
 import { dashboardService } from "@/features/dashboard/services/dashboardService";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { DashboardMetricGrid } from "@/components/dashboard/DashboardMetricGrid";
-import { DashboardAlertList } from "@/components/dashboard/DashboardAlertList";
-import { TankStatusCard } from "@/components/dashboard/DashboardStatusCard";
 import { DashboardLoadingState } from "@/components/dashboard/DashboardLoadingState";
 import { DashboardErrorState } from "@/components/dashboard/DashboardErrorState";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -30,10 +28,13 @@ import { formatCurrency } from "@/lib/utils";
 import { ROUTES } from "@/lib/constants/routes";
 
 export function ManagerDashboardView() {
-  const { currentStation } = useShell();
+  const { currentStation, isStationLoading } = useShell();
 
   const fetcher = React.useCallback(
-    () => dashboardService.getManagerDashboard(currentStation?.id),
+    () =>
+      currentStation?.id
+        ? dashboardService.getManagerDashboard(currentStation.id)
+        : Promise.resolve(null as never),
     [currentStation?.id]
   );
 
@@ -42,8 +43,21 @@ export function ManagerDashboardView() {
     currentStation?.id
   );
 
-  if (isLoading && !data) {
+  if (isStationLoading || (isLoading && !data)) {
     return <DashboardLoadingState variant="manager" />;
+  }
+
+  if (!currentStation) {
+    return (
+      <Card className="border-border bg-card">
+        <CardHeader>
+          <CardTitle className="text-base">No Station Assigned</CardTitle>
+          <CardDescription>
+            Ask your dealer to assign a fuel station to your account to view live operations.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+    );
   }
 
   if (error || !data) {
@@ -80,7 +94,7 @@ export function ManagerDashboardView() {
       {/* 1. Header with Active Shift Banner */}
       <DashboardHeader
         title="Station Manager Overview"
-        description="Live station summary, shift collections, tank storage levels, and operational alerts."
+        description="Live station summary and shift collections."
         stationName={data.stationName}
         lastRefreshedAt={data.lastRefreshedAt}
         isRefreshing={isRefreshing}
@@ -96,9 +110,8 @@ export function ManagerDashboardView() {
       {/* 2. Top Metric KPI Grid (4 Summary Cards) */}
       <DashboardMetricGrid metrics={kpis} columns={4} />
 
-      {/* 3. Concise Operations Workspace + Tank Storage & Alerts */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="min-w-0 lg:col-span-2 space-y-6">
+      {/* 3. Concise Operations Workspace */}
+      <div className="space-y-6">
           {/* Payment Collections Channel Summary (detailed table lives in Sales & Shift Reconciliation) */}
           <Card className="border-border bg-card">
             <CardHeader className="p-4 pb-3">
@@ -247,18 +260,6 @@ export function ManagerDashboardView() {
               </CardContent>
             </Card>
           </div>
-        </div>
-
-        {/* Tank Storage & Operational Alerts */}
-        <div className="min-w-0 space-y-6">
-          <TankStatusCard tanks={data.tanks} />
-
-          <DashboardAlertList
-            title="Shift alerts"
-            description="Items to review during this shift"
-            alerts={data.alerts}
-          />
-        </div>
       </div>
     </div>
   );
