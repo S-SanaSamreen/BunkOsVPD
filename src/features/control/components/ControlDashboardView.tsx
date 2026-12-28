@@ -22,7 +22,11 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ControlStatusBadge } from "./ControlStatusBadge";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { DashboardChartCard } from "@/components/dashboard/DashboardChartCard";
 
 export function ControlDashboardView() {
@@ -49,7 +53,94 @@ export function ControlDashboardView() {
         onRefresh={refresh}
         actions={
           <div className="flex items-center gap-2">
-            <Badge variant="secondary" size="sm" className="gap-1.5 px-3 py-1 font-semibold text-xs border-border">
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs">
+                  <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+                  <span>Open Issues</span>
+                  {data.recentSupportIssues.length > 0 && (
+                    <Badge variant="warning" size="sm" className="px-1.5 py-0 text-[10px]">
+                      {data.recentSupportIssues.length}
+                    </Badge>
+                  )}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-80 p-0">
+                <div className="flex items-center justify-between px-3 py-2.5 border-b border-border bg-muted/30">
+                  <span className="text-xs font-semibold">Action Items &amp; Open Issues</span>
+                  <Link href="/control/support" className="text-xs text-primary hover:underline flex items-center gap-0.5">
+                    Queue <ChevronRight className="h-3 w-3" />
+                  </Link>
+                </div>
+                <div className="max-h-72 overflow-y-auto divide-y divide-border/60">
+                  {data.recentSupportIssues.slice(0, 5).map((issue) => (
+                    <Link
+                      key={issue.id}
+                      href="/control/support"
+                      className="block p-3 hover:bg-muted/40 transition-colors space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-semibold text-xs bg-muted px-1.5 py-0.5 rounded border border-border">
+                          {issue.id}
+                        </span>
+                        <Badge
+                          variant={issue.priority === "CRITICAL" ? "destructive" : "warning"}
+                          size="sm"
+                          className="text-[10px] py-0 px-1.5"
+                        >
+                          {issue.priority}
+                        </Badge>
+                      </div>
+                      <p className="text-xs font-semibold text-foreground truncate">{issue.subject}</p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {issue.organizationName} • {issue.category}
+                      </p>
+                    </Link>
+                  ))}
+                  {data.recentSupportIssues.length === 0 && (
+                    <p className="p-4 text-center text-xs text-muted-foreground">No open issues.</p>
+                  )}
+                </div>
+              </PopoverContent>
+            </Popover>
+
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs">
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>Security Audits</span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-80 p-0">
+                <div className="flex items-center justify-between px-3 py-2.5 border-b border-border bg-muted/30">
+                  <span className="text-xs font-semibold">Platform Security Audits</span>
+                  <Link href="/control/audit-logs" className="text-xs text-primary hover:underline flex items-center gap-0.5">
+                    Logs <ChevronRight className="h-3 w-3" />
+                  </Link>
+                </div>
+                <div className="max-h-72 overflow-y-auto divide-y divide-border/60">
+                  {data.recentAuditLogs.slice(0, 5).map((log) => (
+                    <Link
+                      key={log.id}
+                      href="/control/audit-logs"
+                      className="block p-3 hover:bg-muted/40 transition-colors space-y-0.5"
+                    >
+                      <div className="flex items-center justify-between text-xs text-muted-foreground">
+                        <span className="font-mono">{log.actor}</span>
+                        <span>{new Date(log.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                      </div>
+                      <p className="font-semibold text-foreground text-xs">{log.action}</p>
+                      <p className="text-xs text-muted-foreground truncate">{log.details}</p>
+                    </Link>
+                  ))}
+                  {data.recentAuditLogs.length === 0 && (
+                    <p className="p-4 text-center text-xs text-muted-foreground">No recent audits.</p>
+                  )}
+                </div>
+              </PopoverContent>
+            </Popover>
+
+            <Badge variant="secondary" size="sm" className="gap-1.5 px-3 py-1 font-semibold text-xs border-border hidden sm:inline-flex">
               <Layers className="h-3.5 w-3.5 text-primary" />
               <span>SaaS Platform Control</span>
             </Badge>
@@ -64,146 +155,76 @@ export function ControlDashboardView() {
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
           {/* Organizations */}
-          <MetricCard
-            title="Organizations"
-            value={metrics.totalOrganizations}
-            secondaryValue={`${metrics.activeOrganizations} Active · ${metrics.trialOrganizations} Trial`}
-            badge={{ text: "Multi-Tenant", variant: "info" }}
-            icon={<Building2 className="h-4 w-4 text-primary" />}
-          />
-
+          <Link href="/control/organizations" className="block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <MetricCard
+              title="Organizations"
+              value={metrics.totalOrganizations}
+              secondaryValue={`${metrics.activeOrganizations} Active · ${metrics.trialOrganizations} Trial`}
+              badge={{ text: "Multi-Tenant", variant: "info" }}
+              icon={<Building2 className="h-4 w-4 text-primary" />}
+              className="h-full hover:border-primary/40 transition-colors cursor-pointer"
+            />
+          </Link>
 
           {/* Stations */}
-          <MetricCard
-            title="Connected Stations"
-            value={metrics.totalStations}
-            secondaryValue={`${metrics.activeStations} Active Nodes`}
-            badge={{ text: "100% Online", variant: "success" }}
-            icon={<Fuel className="h-4 w-4 text-primary" />}
-          />
+          <Link href="/control/stations" className="block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <MetricCard
+              title="Connected Stations"
+              value={metrics.totalStations}
+              secondaryValue={`${metrics.activeStations} Active Nodes`}
+              icon={<Fuel className="h-4 w-4 text-primary" />}
+              className="h-full hover:border-primary/40 transition-colors cursor-pointer"
+            />
+          </Link>
 
           {/* Platform Users */}
-          <MetricCard
-            title="Platform Users"
-            value={metrics.totalUsers}
-            secondaryValue={`${metrics.activeUsers} Active Accounts`}
-            icon={<Users className="h-4 w-4 text-primary" />}
-          />
+          <Link href="/control/users" className="block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <MetricCard
+              title="Platform Users"
+              value={metrics.totalUsers}
+              secondaryValue={`${metrics.activeUsers} Active Accounts`}
+              icon={<Users className="h-4 w-4 text-primary" />}
+              className="h-full hover:border-primary/40 transition-colors cursor-pointer"
+            />
+          </Link>
 
           {/* Subscriptions */}
-          <MetricCard
-            title="Paid Subscriptions"
-            value={metrics.activeSubscriptions}
-            secondaryValue={`${metrics.pastDueOrganizations} Past Due`}
-            badge={metrics.pastDueOrganizations > 0 ? { text: "1 Action", variant: "warning" } : undefined}
-            icon={<Layers className="h-4 w-4 text-primary" />}
-          />
+          <Link href="/control/subscriptions" className="block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <MetricCard
+              title="Paid Subscriptions"
+              value={metrics.activeSubscriptions}
+              secondaryValue={`${metrics.pastDueOrganizations} Past Due`}
+              badge={metrics.pastDueOrganizations > 0 ? { text: "1 Action", variant: "warning" } : undefined}
+              icon={<Layers className="h-4 w-4 text-primary" />}
+              className="h-full hover:border-primary/40 transition-colors cursor-pointer"
+            />
+          </Link>
 
           {/* Support Tickets */}
-          <MetricCard
-            title="Open Tickets"
-            value={metrics.openSupportTickets}
-            secondaryValue="Avg SLA < 45m"
-            badge={{ text: "Normal", variant: "neutral" }}
-            icon={<Headphones className="h-4 w-4 text-amber-600 dark:text-amber-400" />}
-          />
+          <Link href="/control/support" className="block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <MetricCard
+              title="Open Tickets"
+              value={metrics.openSupportTickets}
+              icon={<Headphones className="h-4 w-4 text-amber-600 dark:text-amber-400" />}
+              className="h-full hover:border-primary/40 transition-colors cursor-pointer"
+            />
+          </Link>
         </div>
       </div>
 
-      {/* 3. Growth Charts & Provisioned Organizations */}
+      {/* 3. Growth & Subscription Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
-          {/* Network Growth Chart */}
+        <div className="lg:col-span-2">
           <DashboardChartCard
             title="Connected stations"
-            description="Active stations by region"
+            description="Cumulative stations over the last 6 months"
             data={data.growthTrend}
             type="area"
             valueSuffix=" Stations"
           />
-
-          {/* Provisioned Organizations Table */}
-          <Card className="border-border bg-card">
-            <CardHeader className="p-4 pb-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Building2 className="h-4 w-4 text-primary" />
-                  <CardTitle className="text-sm font-semibold text-foreground">
-                    Provisioned Customer Organizations
-                  </CardTitle>
-                </div>
-                <Button asChild variant="ghost" size="sm" className="h-7 text-xs gap-1 font-mono">
-                  <Link href="/control/organizations">
-                    View All Tenants
-                    <ChevronRight className="h-3 w-3" />
-                  </Link>
-                </Button>
-              </div>
-              <CardDescription className="text-xs text-muted-foreground">
-                Independent retail dealer and franchise entities on BunkOS.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="p-4 pt-1">
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Organization Name</TableHead>
-                      <TableHead>Primary Contact</TableHead>
-                      <TableHead className="text-center">Stations</TableHead>
-                      <TableHead>Plan</TableHead>
-                      <TableHead className="text-center">Status</TableHead>
-                      <TableHead className="text-right">Action</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {data.recentOrganizations.slice(0, 5).map((org) => (
-                      <TableRow key={org.id} className="hover:bg-muted/40">
-                        <TableCell className="font-medium text-xs">
-                          <div>
-                            <p className="font-semibold text-foreground">{org.name}</p>
-                            <p className="text-xs text-muted-foreground font-mono">
-                              {org.id} • {org.city}, {org.state}
-                            </p>
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-xs text-muted-foreground">
-                          <div>
-                            <p className="text-foreground font-medium">{org.contactPerson}</p>
-                            <p className="text-xs font-mono">{org.email}</p>
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-center font-mono text-xs font-semibold">
-                          {org.stationCount}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline" size="sm" className="font-mono text-xs">
-                            {org.subscriptionPlan}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-center">
-                          <ControlStatusBadge status={org.status} size="sm" />
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <Button asChild variant="outline" size="sm" className="h-6 px-2 text-xs gap-1">
-                            <Link href={`/control/organizations?id=${org.id}`}>
-                              Manage
-                              <ExternalLink className="h-2.5 w-2.5" />
-                            </Link>
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </CardContent>
-          </Card>
         </div>
 
-        {/* 4. Subscriptions Breakdown, Attention Required & Audit Trail */}
-        <div className="space-y-6">
-          {/* Subscription Tier Distribution */}
+        <div>
           <DashboardChartCard
             title="Subscription Tier Breakdown"
             description="Active billing plans by customer volume."
@@ -212,83 +233,6 @@ export function ControlDashboardView() {
             valueSuffix=" Orgs"
             height={160}
           />
-
-          {/* Attention Required / Active Issues */}
-          <Card className="border-border bg-card">
-            <CardHeader className="p-4 pb-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                  <CardTitle className="text-sm font-semibold text-foreground">
-                    Action Items & Open Issues
-                  </CardTitle>
-                </div>
-                <Button asChild variant="ghost" size="sm" className="h-6 text-xs gap-1 font-mono">
-                  <Link href="/control/support">
-                    Queue
-                    <ChevronRight className="h-3 w-3" />
-                  </Link>
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent className="p-4 pt-1 space-y-2.5">
-              {data.recentSupportIssues.slice(0, 4).map((issue) => (
-                <div
-                  key={issue.id}
-                  className="rounded-lg border border-border p-3 bg-card space-y-1 hover:border-primary/40 transition-colors"
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="font-mono font-semibold text-xs bg-muted px-1.5 py-0.5 rounded border border-border">
-                      {issue.id}
-                    </span>
-                    <Badge
-                      variant={issue.priority === "CRITICAL" ? "destructive" : "warning"}
-                      size="sm"
-                      className="text-xs py-0 px-1"
-                    >
-                      {issue.priority}
-                    </Badge>
-                  </div>
-                  <h4 className="text-xs font-semibold text-foreground truncate">{issue.subject}</h4>
-                  <p className="text-xs text-muted-foreground font-mono truncate">
-                    {issue.organizationName} • {issue.category}
-                  </p>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-
-          {/* Global Audit Events */}
-          <Card className="border-border bg-card">
-            <CardHeader className="p-4 pb-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                  <CardTitle className="text-sm font-semibold text-foreground">
-                    Platform Security Audits
-                  </CardTitle>
-                </div>
-                <Button asChild variant="ghost" size="sm" className="h-6 text-xs gap-1 font-mono">
-                  <Link href="/control/audit-logs">
-                    Logs
-                    <ChevronRight className="h-3 w-3" />
-                  </Link>
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent className="p-4 pt-1 space-y-3">
-              {data.recentAuditLogs.slice(0, 4).map((log) => (
-                <div key={log.id} className="text-xs border-b border-border/50 pb-2 last:border-0 last:pb-0">
-                  <div className="flex items-center justify-between text-xs text-muted-foreground font-mono">
-                    <span>{log.actor}</span>
-                    <span>{new Date(log.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-                  </div>
-                  <p className="font-semibold text-foreground text-xs mt-0.5">{log.action}</p>
-                  <p className="text-xs text-muted-foreground truncate">{log.details}</p>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
         </div>
       </div>
     </div>

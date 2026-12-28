@@ -203,12 +203,12 @@ export function ControlSupportView() {
           }}
         />
       ) : (
-        <div className="rounded-lg border border-border bg-card overflow-hidden">
+        <div className="rounded-lg border border-border bg-card overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-[110px]">Ticket ID</TableHead>
-                <TableHead>Customer Tenant</TableHead>
+                <TableHead className="whitespace-nowrap">Ticket ID</TableHead>
+                <TableHead className="whitespace-nowrap">Customer Tenant</TableHead>
                 <TableHead>Subject</TableHead>
                 <TableHead>Category</TableHead>
                 <TableHead className="text-center">Priority</TableHead>
@@ -224,15 +224,15 @@ export function ControlSupportView() {
                   className="cursor-pointer hover:bg-muted/40 transition-colors"
                   onClick={() => handleOpenDetails(ticket)}
                 >
-                  <TableCell className="font-mono text-xs font-semibold text-foreground">
-                    <span className="bg-muted px-2 py-0.5 rounded border border-border">
+                  <TableCell className="font-mono text-xs font-semibold text-foreground whitespace-nowrap">
+                    <span className="inline-block bg-muted px-2 py-0.5 rounded border border-border whitespace-nowrap">
                       {ticket.id}
                     </span>
                   </TableCell>
-                  <TableCell className="text-xs font-medium text-foreground">
+                  <TableCell className="text-xs font-medium text-foreground whitespace-nowrap">
                     <div>
-                      <p className="font-semibold text-foreground">{ticket.organizationName}</p>
-                      <p className="text-xs text-muted-foreground font-mono">{ticket.reportedBy}</p>
+                      <p className="font-semibold text-foreground whitespace-nowrap">{ticket.organizationName}</p>
+                      <p className="text-xs text-muted-foreground font-mono whitespace-nowrap">{ticket.reportedBy}</p>
                     </div>
                   </TableCell>
                   <TableCell className="text-xs text-foreground font-medium max-w-xs truncate">

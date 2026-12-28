@@ -274,7 +274,18 @@ export function ShiftTable({
 
                 {/* Status */}
                 <TableCell className="py-3.5">
-                  <ShiftStatusBadge status={shift.status} size="sm" />
+                  {(() => {
+                    const now = new Date();
+                    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+                    if (shift.status === "Scheduled" && shift.shiftDate < today) {
+                      return (
+                        <span className="inline-flex items-center gap-1.5 font-medium rounded-md border select-none px-2 py-0.5 text-xs bg-zinc-100 text-zinc-700 border-zinc-300 whitespace-nowrap">
+                          Expired
+                        </span>
+                      );
+                    }
+                    return <ShiftStatusBadge status={shift.status} size="sm" />;
+                  })()}
                 </TableCell>
 
                 {/* Actions Dropdown */}

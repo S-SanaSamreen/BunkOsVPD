@@ -25,6 +25,7 @@ interface ShellContextType {
   setMobileMenuOpen: (open: boolean) => void;
   notifications: SystemNotification[];
   unreadNotificationCount: number;
+  disabledFeatures: string[];
   markAllNotificationsAsRead: () => void;
   markNotificationAsRead: (id: string) => void;
   logout: () => Promise<void>;
@@ -99,6 +100,25 @@ export function ShellProvider({
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [notifications, setNotifications] = React.useState<SystemNotification[]>([]);
+  const [disabledFeatures, setDisabledFeatures] = React.useState<string[]>([]);
+
+  React.useEffect(() => {
+    if (!auth.isAuthenticated || !authUserId) {
+      setDisabledFeatures([]);
+      return;
+    }
+    let active = true;
+    apiFetch<{ disabledFeatures: string[] }>("/control/my-features")
+      .then((res) => {
+        if (active && Array.isArray(res?.disabledFeatures)) {
+          setDisabledFeatures(res.disabledFeatures);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [auth.isAuthenticated, authUserId]);
 
   React.useEffect(() => {
     if (!auth.isAuthenticated || !authUserId) {
@@ -201,6 +221,7 @@ export function ShellProvider({
       setMobileMenuOpen,
       notifications,
       unreadNotificationCount,
+      disabledFeatures,
       markAllNotificationsAsRead,
       markNotificationAsRead,
       logout,
@@ -220,6 +241,7 @@ export function ShellProvider({
       mobileMenuOpen,
       notifications,
       unreadNotificationCount,
+      disabledFeatures,
       markAllNotificationsAsRead,
       markNotificationAsRead,
     ]

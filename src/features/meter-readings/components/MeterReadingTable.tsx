@@ -244,7 +244,7 @@ export function MeterReadingTable({
                               {uniqueRecorders.join(", ")}
                             </span>
                           </div>
-                          <div className="flex items-center gap-1 text-xs text-muted-foreground pl-5">
+                          <div className="flex items-center gap-1 text-xs text-muted-foreground pl-5 whitespace-nowrap">
                             <Clock className="h-3 w-3 shrink-0" />
                             <span>{fmtTime(group.latestRecordedAt)}</span>
                           </div>

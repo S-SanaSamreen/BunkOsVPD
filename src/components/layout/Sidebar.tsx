@@ -24,13 +24,38 @@ interface SidebarProps {
   onNavigate?: () => void;
 }
 
+const HREF_FEATURE_MAP: Array<{ match: string; featureKey: string }> = [
+  { match: "/credit", featureKey: "credit" },
+  { match: "/inventory", featureKey: "inventory" },
+  { match: "/dip-readings", featureKey: "inventory" },
+  { match: "/sales", featureKey: "sales" },
+  { match: "/shift-reconciliation", featureKey: "sales" },
+  { match: "/reports", featureKey: "reports" },
+  { match: "/daily-work-reports", featureKey: "reports" },
+  { match: "/analytics", featureKey: "analytics" },
+  { match: "/compliance", featureKey: "compliance" },
+  { match: "/maintenance", featureKey: "maintenance" },
+  { match: "/notifications", featureKey: "notifications" },
+];
+
 export function Sidebar({ className, onNavigate }: SidebarProps) {
   const pathname = usePathname();
-  const { role, plane, sidebarCollapsed: collapsed, toggleSidebar } = useShell();
+  const { role, plane, sidebarCollapsed: collapsed, toggleSidebar, disabledFeatures } = useShell();
 
   const navGroups = React.useMemo(() => {
-    return getNavigationForRole(role, plane);
-  }, [role, plane]);
+    const groups = getNavigationForRole(role, plane);
+    if (!disabledFeatures.length || plane === "CONTROL") return groups;
+    const disabledSet = new Set(disabledFeatures);
+    return groups
+      .map((group) => ({
+        ...group,
+        items: group.items.filter((item) => {
+          const rule = HREF_FEATURE_MAP.find((r) => item.href.includes(r.match));
+          return !rule || !disabledSet.has(rule.featureKey);
+        }),
+      }))
+      .filter((group) => group.items.length > 0);
+  }, [role, plane, disabledFeatures]);
 
   const sidebarCollapsed = collapsed && !onNavigate;
 

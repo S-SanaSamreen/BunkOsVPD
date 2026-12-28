@@ -378,7 +378,13 @@ export function useShifts() {
   const canCreateShift = role === "STATION_MANAGER" || role === "DEALER_OWNER";
 
   const canStartShift = React.useCallback(
-    (shift: Shift): boolean => shift.status === "Scheduled" && (role === "STATION_MANAGER" || role === "DEALER_OWNER"),
+    (shift: Shift): boolean => {
+      if (shift.status !== "Scheduled") return false;
+      if (role !== "STATION_MANAGER" && role !== "DEALER_OWNER") return false;
+      const now = new Date();
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      return shift.shiftDate === today;
+    },
     [role]
   );
 
