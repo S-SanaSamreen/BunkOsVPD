@@ -31,6 +31,33 @@ export interface ApiFetchOptions extends RequestInit {
 }
 
 const RETRY_DELAYS_MS = [250, 600];
+const DEFAULT_CACHE_TTL_MS = 30_000;
+
+interface CacheEntry {
+  expiresAt: number;
+  data: unknown;
+}
+
+const responseCache = new Map<string, CacheEntry>();
+const inFlightRequests = new Map<string, Promise<unknown>>();
+
+export function clearApiCache(prefix?: string): void {
+  if (!prefix) {
+    responseCache.clear();
+    return;
+  }
+  for (const key of responseCache.keys()) {
+    if (key.includes(prefix)) {
+      responseCache.delete(key);
+    }
+  }
+}
+
+function getCacheScope(skipAuth: boolean): string {
+  if (skipAuth) return "anon";
+  const token = getStoredAccessToken();
+  return token ? token.slice(-16) : "anon";
+}
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -66,53 +93,91 @@ export async function apiFetch<T>(
 
   const method = (rest.method || "GET").toUpperCase();
   const canRetry = method === "GET" || method === "HEAD";
+  const isCacheableGet = method === "GET" && rest.cache !== "no-store";
+  const cacheKey = isCacheableGet ? `${getCacheScope(skipAuth)}::${normalizedPath}` : "";
+
+  if (isCacheableGet) {
+    const cached = responseCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data as T;
+    }
+    if (cached) {
+      responseCache.delete(cacheKey);
+    }
+    const existing = inFlightRequests.get(cacheKey);
+    if (existing) {
+      return existing as Promise<T>;
+    }
+  } else if (method !== "HEAD") {
+    clearApiCache();
+  }
+
   const maxAttempts = canRetry ? RETRY_DELAYS_MS.length + 1 : 1;
 
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    try {
-      const res = await fetch(`${baseUrl}${normalizedPath}`, {
-        ...rest,
-        headers,
-      });
+  const executeRequest = async (): Promise<T> => {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        const res = await fetch(`${baseUrl}${normalizedPath}`, {
+          ...rest,
+          headers,
+        });
 
-      if (!res.ok) {
-        if (canRetry && isRetryableStatus(res.status) && attempt < maxAttempts - 1) {
+        if (!res.ok) {
+          if (canRetry && isRetryableStatus(res.status) && attempt < maxAttempts - 1) {
+            await wait(RETRY_DELAYS_MS[attempt]);
+            continue;
+          }
+
+          let message = `API error (${res.status}): ${res.statusText}`;
+          try {
+            const errBody = await res.json();
+            if (typeof errBody?.detail === "string") {
+              message = errBody.detail;
+            } else if (typeof errBody?.message === "string") {
+              message = errBody.message;
+            }
+          } catch {
+            // Ignore non-JSON error body
+          }
+          throw new ApiError(message, res.status);
+        }
+
+        if (res.status === 204) {
+          return undefined as T;
+        }
+
+        const data = (await res.json()) as T;
+        if (isCacheableGet) {
+          responseCache.set(cacheKey, {
+            expiresAt: Date.now() + DEFAULT_CACHE_TTL_MS,
+            data,
+          });
+        }
+        return data;
+      } catch (err) {
+        if (err instanceof ApiError) {
+          throw err;
+        }
+        if (canRetry && attempt < maxAttempts - 1) {
           await wait(RETRY_DELAYS_MS[attempt]);
           continue;
         }
-
-        let message = `API error (${res.status}): ${res.statusText}`;
-        try {
-          const errBody = await res.json();
-          if (typeof errBody?.detail === "string") {
-            message = errBody.detail;
-          } else if (typeof errBody?.message === "string") {
-            message = errBody.message;
-          }
-        } catch {
-          // Ignore non-JSON error body
-        }
-        throw new ApiError(message, res.status);
-      }
-
-      if (res.status === 204) {
-        return undefined as T;
-      }
-
-      return res.json() as Promise<T>;
-    } catch (err) {
-      if (err instanceof ApiError) {
         throw err;
       }
-      if (canRetry && attempt < maxAttempts - 1) {
-        await wait(RETRY_DELAYS_MS[attempt]);
-        continue;
-      }
-      throw err;
     }
+
+    throw new ApiError("Request failed after retries.", 503);
+  };
+
+  if (isCacheableGet) {
+    const promise = executeRequest().finally(() => {
+      inFlightRequests.delete(cacheKey);
+    });
+    inFlightRequests.set(cacheKey, promise);
+    return promise;
   }
 
-  throw new ApiError("Request failed after retries.", 503);
+  return executeRequest();
 }
 
 export interface ApiClientConfig {

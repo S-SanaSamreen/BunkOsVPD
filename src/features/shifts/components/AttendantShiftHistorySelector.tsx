@@ -43,8 +43,8 @@ export function AttendantShiftHistorySelector({
   return (
     <div className={`space-y-3 ${className || ""}`}>
       {/* Top Selector Bar */}
-      <div className="bg-card p-3 rounded-lg border border-border shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+      <div className="bg-card p-3 rounded-lg border border-border shadow-2xs flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 shrink-0">
           <History className="h-4 w-4 text-muted-foreground shrink-0" />
           <span className="text-xs font-semibold tracking-normal text-muted-foreground">
             Shift Context:
@@ -54,9 +54,9 @@ export function AttendantShiftHistorySelector({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0 flex-1 justify-end">
           <Select value={selectedShiftId} onValueChange={onSelectShift}>
-            <SelectTrigger className="w-full sm:w-[280px] h-9 text-xs bg-background">
+            <SelectTrigger className="w-full sm:w-[280px] min-w-0 h-9 text-xs bg-background [&>span]:truncate">
               <SelectValue placeholder="Select shift to view..." />
             </SelectTrigger>
             <SelectContent>
@@ -125,7 +125,7 @@ export function AttendantShiftHistorySelector({
               <div>
                 <AlertTitle className="text-xs font-semibold flex items-center gap-1.5">
                   <span>Historical Record: {selectedShift.shiftCode} ({selectedShift.name})</span>
-                  <Badge variant="outline" size="sm" className="text-xs uppercase font-mono">
+                  <Badge variant="outline" size="sm" className="text-xs uppercase font-mono shrink-0 whitespace-nowrap">
                     {selectedShift.status}
                   </Badge>
                 </AlertTitle>
