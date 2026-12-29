@@ -58,10 +58,17 @@ export function AuditLogTable({
         <TableBody>
           {records.map((d) => (
             <TableRow key={d.id} className="hover:bg-muted/50">
-              <TableCell className="whitespace-nowrap font-medium text-sm">
-                {formatDate(d.performedAt)}
+              <TableCell className="whitespace-nowrap">
+                <div className="flex flex-col">
+                  <span className="font-medium text-sm text-foreground">
+                    {new Date(d.performedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {new Date(d.performedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true })}
+                  </span>
+                </div>
               </TableCell>
-              <TableCell>
+              <TableCell className="whitespace-nowrap">
                 {stationMap.get(d.stationId || "") || d.stationId || "Global"}
               </TableCell>
               <TableCell>

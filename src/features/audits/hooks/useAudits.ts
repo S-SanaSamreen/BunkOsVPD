@@ -8,16 +8,18 @@ import {
 } from "@/types/audit";
 import { MockAuditService } from "../services/auditService";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { useShell } from "@/components/layout/ShellContext";
 import { useStations } from "@/features/stations/hooks/useStations";
 import { useUsers } from "@/features/users/hooks/useUsers";
 
 export function useAudits() {
   const { user, role } = useAuth();
+  const { currentStation } = useShell();
   const { stations } = useStations();
   const { users } = useUsers(); 
   
   const isDealer = role === "DEALER_OWNER" || role === "SUPER_ADMIN";
-  const defaultStationId = isDealer ? "ALL" : (user?.stationId || "");
+  const defaultStationId = isDealer ? (currentStation?.id || "ALL") : (user?.stationId || "");
 
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [reconciliations, setReconciliations] = useState<ReconciliationRecord[]>([]);
@@ -41,6 +43,14 @@ export function useAudits() {
     severity: "ALL",
     search: "",
   });
+
+  useEffect(() => {
+    if (role === "DEALER_OWNER") {
+      const nextStation = currentStation?.id || "ALL";
+      setAuditFilter((prev) => ({ ...prev, stationId: nextStation }));
+      setReconFilter((prev) => ({ ...prev, stationId: nextStation }));
+    }
+  }, [role, currentStation?.id]);
 
   const loadData = useCallback(async () => {
     if (!user) return;

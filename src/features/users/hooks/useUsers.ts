@@ -13,9 +13,11 @@ import { FuelStation } from "@/types/station";
 import { userService } from "../services/userService";
 import { stationService } from "@/features/stations/services/stationService";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { useShell } from "@/components/layout/ShellContext";
 
 export function useUsers(dealerId: string = "dealer-01") {
-  const { user: authUser } = useAuth();
+  const { user: authUser, role } = useAuth();
+  const { currentStation } = useShell();
   const [users, setUsers] = React.useState<ManagedUser[]>([]);
   const [stations, setStations] = React.useState<FuelStation[]>([]);
   const [summary, setSummary] = React.useState<UserSummaryMetrics>({
@@ -33,7 +35,15 @@ export function useUsers(dealerId: string = "dealer-01") {
   const [searchQuery, setSearchQuery] = React.useState<string>("");
   const [roleFilter, setRoleFilter] = React.useState<WebRole | "ALL">("ALL");
   const [statusFilter, setStatusFilter] = React.useState<"Active" | "Inactive" | "ALL">("ALL");
-  const [stationFilter, setStationFilter] = React.useState<string | "ALL">("ALL");
+  const [stationFilter, setStationFilter] = React.useState<string | "ALL">(
+    role === "DEALER_OWNER" && currentStation?.id ? currentStation.id : "ALL"
+  );
+
+  React.useEffect(() => {
+    if (role === "DEALER_OWNER") {
+      setStationFilter(currentStation?.id || "ALL");
+    }
+  }, [role, currentStation?.id]);
   const [sortField, setSortField] = React.useState<UserSortField>("createdAt");
   const [sortDirection, setSortDirection] = React.useState<SortDirection>("desc");
 

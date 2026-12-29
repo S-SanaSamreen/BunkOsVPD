@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   Users,
-  Clock,
   ChevronRight,
   IndianRupee,
   Banknote,
@@ -38,7 +37,7 @@ export function ManagerDashboardView() {
     [currentStation?.id]
   );
 
-  const { data, isLoading, isRefreshing, error, refresh } = useDashboardData(
+  const { data, isLoading, error, refresh } = useDashboardData(
     fetcher,
     currentStation?.id
   );
@@ -91,20 +90,11 @@ export function ManagerDashboardView() {
 
   return (
     <div className="space-y-6 select-none">
-      {/* 1. Header with Active Shift Banner */}
+      {/* 1. Header */}
       <DashboardHeader
         title="Station Manager Overview"
         description="Live station summary and shift collections."
         stationName={data.stationName}
-        lastRefreshedAt={data.lastRefreshedAt}
-        isRefreshing={isRefreshing}
-        onRefresh={refresh}
-        actions={
-          <Badge variant="default" size="sm" className="gap-1.5 px-3 py-1 font-semibold text-xs bg-primary">
-            <Clock className="h-3.5 w-3.5" />
-            <span>{data.activeShift.shiftCode} Active</span>
-          </Badge>
-        }
       />
 
       {/* 2. Top Metric KPI Grid (4 Summary Cards) */}
