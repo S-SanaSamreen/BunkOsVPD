@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { isValidMobileNumber, MOBILE_VALIDATION_MESSAGE } from "@/lib/validation";
 import {
   Dialog,
   DialogContent,
@@ -85,8 +86,8 @@ function UserFormFields({
 
     if (!phone.trim()) {
       nextErrors.phone = "Phone number is required.";
-    } else if (phone.trim().length < 7) {
-      nextErrors.phone = "Please enter a valid phone number.";
+    } else if (!isValidMobileNumber(phone)) {
+      nextErrors.phone = MOBILE_VALIDATION_MESSAGE;
     }
 
     if (!role) {

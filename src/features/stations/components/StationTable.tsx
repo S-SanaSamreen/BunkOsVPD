@@ -172,10 +172,10 @@ export function StationTable({
                     <Building2 className="h-4 w-4" />
                   </div>
                   <div className="space-y-0.5">
-                    <div className="font-semibold text-foreground text-sm flex items-center gap-1.5">
+                    <div className="font-semibold text-foreground text-sm whitespace-nowrap">
                       {station.name}
                     </div>
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <div className="flex flex-col gap-0.5 text-xs text-muted-foreground whitespace-nowrap">
                       <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
                         <span
                           className={`h-1.5 w-1.5 rounded-full ${
@@ -188,7 +188,6 @@ export function StationTable({
                         />
                         {station.operatingStatus}
                       </span>
-                      <span>•</span>
                       <span>{station.dispenserCount || 0} Dispensers</span>
                     </div>
                   </div>
@@ -196,8 +195,8 @@ export function StationTable({
               </TableCell>
 
               {/* Station Code */}
-              <TableCell className="py-3.5">
-                <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-muted text-muted-foreground border border-border/70">
+              <TableCell className="py-3.5 whitespace-nowrap">
+                <span className="inline-block font-mono text-xs font-semibold px-2 py-0.5 rounded bg-muted text-muted-foreground border border-border/70 whitespace-nowrap">
                   {station.code}
                 </span>
               </TableCell>
@@ -237,7 +236,7 @@ export function StationTable({
               </TableCell>
 
               {/* Updated */}
-              <TableCell className="py-3.5 text-xs text-muted-foreground font-mono tabular-nums">
+              <TableCell className="py-3.5 text-xs text-muted-foreground font-mono tabular-nums whitespace-nowrap">
                 {formatDate(station.updatedAt)}
               </TableCell>
 

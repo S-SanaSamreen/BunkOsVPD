@@ -193,13 +193,13 @@ export function InventoryTable({
                   </TableCell>
 
                   {/* Capacity */}
-                  <TableCell className="text-right font-mono text-sm font-medium text-muted-foreground">
+                  <TableCell className="text-right font-mono text-sm font-medium text-muted-foreground whitespace-nowrap">
                     {formatVol(inv.tankCapacity)}
                   </TableCell>
 
                   {/* Stock Breakdown Formula */}
-                  <TableCell>
-                    <div className="flex items-center gap-1.5 text-xs font-mono text-muted-foreground">
+                  <TableCell className="whitespace-nowrap">
+                    <div className="flex items-center gap-1.5 text-xs font-mono text-muted-foreground whitespace-nowrap">
                       <span title="Opening Stock" className="text-foreground/80">
                         {inv.openingStock.toLocaleString()}
                       </span>
@@ -222,18 +222,18 @@ export function InventoryTable({
                               : "text-amber-600 dark:text-amber-400"
                           }
                         >
-                          {inv.adjustments > 0 ? `+${inv.adjustments}` : inv.adjustments}
+                          {inv.adjustments > 0 ? `+${inv.adjustments.toLocaleString()}` : inv.adjustments.toLocaleString()}
                         </span>
                       )}
                       <span className="text-muted-foreground/60">=</span>
-                      <span className="font-semibold text-foreground">
+                      <span className="font-semibold text-foreground whitespace-nowrap">
                         {inv.closingStock.toLocaleString()} L
                       </span>
                     </div>
                   </TableCell>
 
                   {/* Current Stock */}
-                  <TableCell className="text-right font-mono text-sm font-semibold text-foreground">
+                  <TableCell className="text-right font-mono text-sm font-semibold text-foreground whitespace-nowrap">
                     {formatVol(inv.closingStock)}
                   </TableCell>
 

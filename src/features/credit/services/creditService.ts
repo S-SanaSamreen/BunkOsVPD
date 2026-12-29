@@ -17,7 +17,8 @@ export interface ICreditService {
     dealerId: string,
     filter?: CreditFilter,
     sortField?: CreditSortField,
-    sortDirection?: CreditSortDirection
+    sortDirection?: CreditSortDirection,
+    stationId?: string
   ): Promise<CreditCustomer[]>;
   getCustomerById(id: string): Promise<CreditCustomer | null>;
   createCustomer(dealerId: string, data: CreditCustomerFormData): Promise<CreditCustomer>;
@@ -25,14 +26,14 @@ export interface ICreditService {
   updateCustomerStatus(id: string, status: CreditCustomer["status"]): Promise<CreditCustomer>;
 
   getTransactions(customerId: string): Promise<CreditTransaction[]>;
-  getAllTransactions(dealerId: string): Promise<CreditTransaction[]>;
+  getAllTransactions(dealerId: string, stationId?: string): Promise<CreditTransaction[]>;
 
   getPayments(customerId: string): Promise<CreditPayment[]>;
-  getAllPayments(dealerId: string): Promise<CreditPayment[]>;
+  getAllPayments(dealerId: string, stationId?: string): Promise<CreditPayment[]>;
   recordPayment(dealerId: string, userId: string, data: CreditPaymentFormData): Promise<CreditPayment>;
 
   getAging(customerId: string): Promise<CreditAgingBucket>;
-  getSummaryMetrics(dealerId: string): Promise<CreditSummaryMetrics>;
+  getSummaryMetrics(dealerId: string, stationId?: string): Promise<CreditSummaryMetrics>;
 }
 
 export class ApiCreditService implements ICreditService {
@@ -40,9 +41,11 @@ export class ApiCreditService implements ICreditService {
     dealerId: string,
     filter?: CreditFilter,
     sortField?: CreditSortField,
-    sortDirection?: CreditSortDirection
+    sortDirection?: CreditSortDirection,
+    stationId?: string
   ): Promise<CreditCustomer[]> {
     const params = new URLSearchParams({ dealerId });
+    if (stationId && stationId !== "ALL") params.set("stationId", stationId);
     if (filter?.search) params.set("search", filter.search);
     if (filter?.status && filter.status !== "ALL") params.set("status", filter.status);
     if (filter?.customerType && filter.customerType !== "ALL") params.set("customerType", filter.customerType);
@@ -90,8 +93,9 @@ export class ApiCreditService implements ICreditService {
     return apiFetch<CreditTransaction[]>(`/credit/transactions?${params.toString()}`);
   }
 
-  async getAllTransactions(dealerId: string): Promise<CreditTransaction[]> {
+  async getAllTransactions(dealerId: string, stationId?: string): Promise<CreditTransaction[]> {
     const params = new URLSearchParams({ dealerId });
+    if (stationId && stationId !== "ALL") params.set("stationId", stationId);
     return apiFetch<CreditTransaction[]>(`/credit/transactions?${params.toString()}`);
   }
 
@@ -100,8 +104,9 @@ export class ApiCreditService implements ICreditService {
     return apiFetch<CreditPayment[]>(`/credit/payments?${params.toString()}`);
   }
 
-  async getAllPayments(dealerId: string): Promise<CreditPayment[]> {
+  async getAllPayments(dealerId: string, stationId?: string): Promise<CreditPayment[]> {
     const params = new URLSearchParams({ dealerId });
+    if (stationId && stationId !== "ALL") params.set("stationId", stationId);
     return apiFetch<CreditPayment[]>(`/credit/payments?${params.toString()}`);
   }
 
@@ -122,8 +127,9 @@ export class ApiCreditService implements ICreditService {
     );
   }
 
-  async getSummaryMetrics(dealerId: string): Promise<CreditSummaryMetrics> {
+  async getSummaryMetrics(dealerId: string, stationId?: string): Promise<CreditSummaryMetrics> {
     const params = new URLSearchParams({ dealerId });
+    if (stationId && stationId !== "ALL") params.set("stationId", stationId);
     return apiFetch<CreditSummaryMetrics>(`/credit/summary?${params.toString()}`);
   }
 }

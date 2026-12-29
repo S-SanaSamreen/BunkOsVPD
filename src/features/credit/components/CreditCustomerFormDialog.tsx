@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AlertCircle, Loader2, UserPlus } from "lucide-react";
+import { isValidMobileNumber, MOBILE_VALIDATION_MESSAGE } from "@/lib/validation";
 import { CreditCustomer, CreditCustomerFormData, CreditCustomerType } from "@/types/credit";
 
 interface CreditCustomerFormDialogProps {
@@ -52,6 +53,7 @@ function InnerForm({
     if (!name.trim()) return setFormError("Customer Name is required.");
     if (!code.trim()) return setFormError("Customer Code is required.");
     if (isNaN(parsedLimit) || parsedLimit < 0) return setFormError("Valid Credit Limit is required.");
+    if (phone.trim() && !isValidMobileNumber(phone)) return setFormError(MOBILE_VALIDATION_MESSAGE);
 
     try {
       await onSubmit({

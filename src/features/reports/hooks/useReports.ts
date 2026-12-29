@@ -2,18 +2,29 @@ import { useState, useEffect, useCallback } from "react";
 import { ReportCategory, ReportFilter, ReportDataset } from "@/types/reports";
 import { MockReportService } from "../services/reportService";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { useShell } from "@/components/layout/ShellContext";
 import { useStations } from "@/features/stations/hooks/useStations";
 
 export function useReports() {
   const { user, role } = useAuth();
+  const { currentStation } = useShell();
   const { stations } = useStations();
 
   const isDealer = role === "DEALER_OWNER" || role === "SUPER_ADMIN";
 
   const [category, setCategory] = useState<ReportCategory>("SALES");
   const [filter, setFilter] = useState<ReportFilter>({
-    stationId: "ALL",
+    stationId: role === "DEALER_OWNER" && currentStation?.id ? currentStation.id : "ALL",
   });
+
+  useEffect(() => {
+    if (role === "DEALER_OWNER") {
+      setFilter((prev) => ({
+        ...prev,
+        stationId: currentStation?.id || "ALL",
+      }));
+    }
+  }, [role, currentStation?.id]);
 
   const [dataset, setDataset] = useState<ReportDataset | null>(null);
   const [loading, setLoading] = useState(true);
@@ -99,7 +110,7 @@ export function useReports() {
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [category, user]);
+  }, [category, user, filter.stationId]);
 
   const handleFilter = (newFilter: Partial<ReportFilter>) => {
     setFilter((prev) => ({ ...prev, ...newFilter }));

@@ -27,6 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { TablePagination, usePagination } from "@/components/common/TablePagination";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -77,6 +78,8 @@ export function ShiftTable({
   canCloseShift,
   canCancelShift,
 }: ShiftTableProps) {
+  const { page, setPage, pageSize, totalItems, totalPages, paginatedItems } = usePagination(shifts, 10);
+
   const renderSortIcon = (field: ShiftSortField) => {
     if (sortField !== field) {
       return <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground/60" />;
@@ -175,7 +178,7 @@ export function ShiftTable({
         </TableHeader>
 
         <TableBody>
-          {shifts.map((shift) => {
+          {paginatedItems.map((shift) => {
             const station = stationMap.get(shift.stationId);
             const manager = userMap.get(shift.managerId);
             const attendants = shift.attendantIds.map((id) => userMap.get(id)).filter(Boolean);
@@ -277,7 +280,7 @@ export function ShiftTable({
                   {(() => {
                     const now = new Date();
                     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-                    if (shift.status === "Scheduled" && shift.shiftDate < today) {
+                    if ((shift.status === "Scheduled" || shift.status === "Open") && shift.shiftDate < today) {
                       return (
                         <span className="inline-flex items-center gap-1.5 font-medium rounded-md border select-none px-2 py-0.5 text-xs bg-zinc-100 text-zinc-700 border-zinc-300 whitespace-nowrap">
                           Expired
@@ -392,6 +395,13 @@ export function ShiftTable({
           })}
         </TableBody>
       </Table>
+      <TablePagination
+        page={page}
+        totalPages={totalPages}
+        totalItems={totalItems}
+        pageSize={pageSize}
+        onPageChange={setPage}
+      />
     </div>
   );
 }

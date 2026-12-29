@@ -213,7 +213,12 @@ def get_organizations(
         query = query.eq("subscription_plan", plan)
 
     rows = query.order("created_at", desc=True).execute().data or []
-    items = [_serialize_org(r) for r in rows]
+    st_rows = supabase.table("stations").select("dealer_id").execute().data or []
+    live_station_counts = Counter(s.get("dealer_id") for s in st_rows if s.get("dealer_id"))
+    items = [
+        {**_serialize_org(r), "stationCount": live_station_counts.get(r["id"], 0)}
+        for r in rows
+    ]
 
     if search and search.strip():
         q = search.strip().lower()
@@ -484,7 +489,18 @@ def get_plans(_user: Dict[str, Any] = Depends(require_roles("SUPER_ADMIN", "SUPP
 @cached_read(15)
 def get_subscriptions(_user: Dict[str, Any] = Depends(require_roles("SUPER_ADMIN", "SUPPORT_AGENT", "COMPLIANCE_AUDITOR"))):
     rows = supabase.table("organization_subscriptions").select("*").execute().data or []
-    return [_serialize_subscription(r) for r in rows]
+    st_rows = supabase.table("stations").select("dealer_id").execute().data or []
+    u_rows = supabase.table("users").select("dealer_id").execute().data or []
+    station_counts = Counter(s.get("dealer_id") for s in st_rows if s.get("dealer_id"))
+    user_counts = Counter(u.get("dealer_id") for u in u_rows if u.get("dealer_id"))
+    return [
+        {
+            **_serialize_subscription(r),
+            "currentStationsCount": station_counts.get(r.get("organization_id"), 0),
+            "currentUsersCount": user_counts.get(r.get("organization_id"), 0),
+        }
+        for r in rows
+    ]
 
 
 @router.post("/organizations/{org_id}/subscription")

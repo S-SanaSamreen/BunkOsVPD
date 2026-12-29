@@ -37,6 +37,8 @@ interface ShellContextType {
 
 const ShellContext = React.createContext<ShellContextType | undefined>(undefined);
 
+const SELECTED_STATION_KEY = "bunkos_selected_station_id";
+
 export function ShellProvider({
   children,
 }: {
@@ -78,9 +80,16 @@ export function ShellProvider({
           nozzleCount: s.nozzleCount ?? 0,
           tankCount: s.tankCount ?? 0,
         }));
-
         setStationList({ userId, stations: summaries });
-        if (authPreferredStationId && summaries.some((s) => s.id === authPreferredStationId)) {
+        let savedId: string | null = null;
+        try {
+          savedId = sessionStorage.getItem(SELECTED_STATION_KEY);
+        } catch {
+          // ignore
+        }
+        if (savedId && summaries.some((s) => s.id === savedId)) {
+          setSelectedStationId(savedId);
+        } else if (authPreferredStationId && summaries.some((s) => s.id === authPreferredStationId)) {
           setSelectedStationId(authPreferredStationId);
         } else {
           setSelectedStationId((prev) =>
@@ -128,6 +137,11 @@ export function ShellProvider({
 
   const logout = React.useCallback(async () => {
     setSelectedStationId(null);
+    try {
+      sessionStorage.removeItem(SELECTED_STATION_KEY);
+    } catch {
+      // ignore
+    }
     await auth.logout();
   }, [auth]);
 
@@ -144,6 +158,15 @@ export function ShellProvider({
 
   const selectStation = React.useCallback((stationId: string | null) => {
     setIsStationLoading(true);
+    try {
+      if (stationId) {
+        sessionStorage.setItem(SELECTED_STATION_KEY, stationId);
+      } else {
+        sessionStorage.removeItem(SELECTED_STATION_KEY);
+      }
+    } catch {
+      // ignore
+    }
     setTimeout(() => {
       setSelectedStationId(stationId);
       setIsStationLoading(false);

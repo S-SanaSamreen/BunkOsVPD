@@ -1,6 +1,10 @@
+import logging
+from fastapi import FastAPI, Request
 from cache import invalidate_after_write, redis_status
-from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+logger = logging.getLogger("bunkos")
 from routers import (
     audits,
     auth,
@@ -45,6 +49,15 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path, exc_info=exc)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "An unexpected server error occurred. Please try again later."},
+    )
 app.include_router(stations.router)
 app.include_router(users.router)
 app.include_router(tanks.router)

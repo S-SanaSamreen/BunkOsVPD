@@ -232,8 +232,15 @@ export function SupplierTable({
               </TableCell>
 
               {/* Updated */}
-              <TableCell className="py-3.5 text-xs text-muted-foreground font-mono tabular-nums">
-                {formatDate(supplier.updatedAt)}
+              <TableCell className="py-3.5 text-xs text-muted-foreground font-mono tabular-nums whitespace-nowrap">
+                <div className="flex flex-col">
+                  <span className="text-foreground">
+                    {new Date(supplier.updatedAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                  </span>
+                  <span>
+                    {new Date(supplier.updatedAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })}
+                  </span>
+                </div>
               </TableCell>
 
               {/* Actions Dropdown */}

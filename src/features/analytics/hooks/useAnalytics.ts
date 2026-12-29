@@ -44,8 +44,7 @@ export function useAnalytics() {
 
   useEffect(() => {
     loadData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filter]); // Auto-load on filter change since analytics filters are simple
+  }, [loadData]);
 
   const handleFilter = (newFilter: Partial<AnalyticsFilter>) => {
     setFilter(prev => ({ ...prev, ...newFilter }));

@@ -6,13 +6,19 @@ import { useShell } from "@/components/layout/ShellContext";
 export function useNotifications() {
   const { stations } = useStations();
   const {
-    role, notifications: feed, notificationsLoading, notificationError,
+    role, currentStation, notifications: feed, notificationsLoading, notificationError,
     markNotificationAsRead, markAllNotificationsAsRead, refreshNotifications,
   } = useShell();
   const isDealer = role === "DEALER_OWNER" || role === "SUPER_ADMIN";
+  const defaultStationId = isDealer ? currentStation?.id ?? "ALL" : "ALL";
+  const [previousStationId, setPreviousStationId] = useState(defaultStationId);
   const [filter, setFilter] = useState<NotificationFilter>({
-    stationId: "ALL", status: "ALL", severity: "ALL",
+    stationId: defaultStationId, status: "ALL", severity: "ALL",
   });
+  if (previousStationId !== defaultStationId) {
+    setPreviousStationId(defaultStationId);
+    setFilter({ ...filter, stationId: defaultStationId });
+  }
   const stationId = isDealer ? filter.stationId : undefined;
   // The bell and the full list share one user-scoped feed and refresh together.
   const notifications = feed.filter(row =>
