@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { isValidMobileNumber, MOBILE_VALIDATION_MESSAGE } from "@/lib/validation";
 import { FuelStation, StationFormData } from "@/types/station";
 
 interface StationFormDialogProps {
@@ -94,8 +95,8 @@ function StationFormFields({
 
     if (!formData.phone.trim()) {
       nextErrors.phone = "Contact phone number is required.";
-    } else if (formData.phone.trim().length < 10) {
-      nextErrors.phone = "Enter a valid contact number.";
+    } else if (!isValidMobileNumber(formData.phone)) {
+      nextErrors.phone = MOBILE_VALIDATION_MESSAGE;
     }
 
     if (formData.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {

@@ -8,13 +8,17 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ReportDataset } from "@/types/reports";
+import { TablePagination, usePagination } from "@/components/common/TablePagination";
 
 interface ReportTableProps {
   dataset: ReportDataset;
 }
 
 export function ReportTable({ dataset }: ReportTableProps) {
-  if (!dataset || dataset.rows.length === 0) {
+  const rows = dataset?.rows ?? [];
+  const { page, setPage, pageSize, totalItems, totalPages, paginatedItems } = usePagination(rows, 10);
+
+  if (!dataset || rows.length === 0) {
     return (
       <div className="p-8 text-center text-muted-foreground bg-card rounded-lg border border-border">
         No data available for the selected filters.
@@ -39,7 +43,7 @@ export function ReportTable({ dataset }: ReportTableProps) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {dataset.rows.map((row, idx) => (
+            {paginatedItems.map((row, idx) => (
               <TableRow key={row.id || idx} className="hover:bg-muted/50">
                 {dataset.columns.map((col) => (
                   <TableCell 
@@ -56,6 +60,13 @@ export function ReportTable({ dataset }: ReportTableProps) {
           </TableBody>
         </Table>
       </div>
+      <TablePagination
+        page={page}
+        totalPages={totalPages}
+        totalItems={totalItems}
+        pageSize={pageSize}
+        onPageChange={setPage}
+      />
     </div>
   );
 }

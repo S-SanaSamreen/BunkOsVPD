@@ -81,9 +81,9 @@ export function AuditLogDetailsSheet({
               <span className="text-muted-foreground flex items-center">
                 <Layers className="h-3 w-3 mr-1" /> Entity
               </span>
-              <p className="font-medium">
+              <div className="font-medium">
                 <Badge variant="secondary" className="mr-1">{document.entityType}</Badge>
-              </p>
+              </div>
               <p className="text-xs text-muted-foreground break-all">{document.entityId}</p>
             </div>
           </div>

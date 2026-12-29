@@ -18,10 +18,10 @@ import { FuelSupplier } from "@/types/supplier";
 import { ManagedUser } from "@/types/user";
 import { UserRole } from "@/types/common";
 import { fuelReceiptService } from "../services/fuelReceiptService";
+import { supplierService } from "@/features/suppliers/services/supplierService";
 import { mockFuelStations } from "@/mocks/stations/stationMockData";
 import { mockFuelTanks } from "@/mocks/tanks/tankMockData";
 import { MOCK_FUEL_TYPES } from "@/mocks/dispensers/dispenserMockData";
-import { mockFuelSuppliers } from "@/mocks/suppliers/supplierMockData";
 import { mockManagedUsers } from "@/mocks/users/userMockData";
 import { useAuth } from "@/lib/auth/AuthContext";
 
@@ -78,9 +78,26 @@ export function useFuelReceipts({ forcedRole }: UseFuelReceiptsProps = {}) {
     [isDealer, userStationId]
   );
 
+  const [allSuppliers, setAllSuppliers] = React.useState<FuelSupplier[]>([]);
+
+  React.useEffect(() => {
+    let active = true;
+    supplierService
+      .getSuppliers(user?.dealerId || "dealer-01")
+      .then((list) => {
+        if (active) setAllSuppliers(list);
+      })
+      .catch(() => {
+        if (active) setAllSuppliers([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.dealerId]);
+
   const suppliers: FuelSupplier[] = React.useMemo(
-    () => mockFuelSuppliers.filter((s) => s.status === "Active"),
-    []
+    () => allSuppliers.filter((s) => s.status === "Active"),
+    [allSuppliers]
   );
 
   const tanks: FuelTank[] = React.useMemo(() => {
@@ -118,9 +135,9 @@ export function useFuelReceipts({ forcedRole }: UseFuelReceiptsProps = {}) {
 
   const supplierMap = React.useMemo(() => {
     const map = new Map<string, FuelSupplier>();
-    mockFuelSuppliers.forEach((s) => map.set(s.id, s));
+    allSuppliers.forEach((s) => map.set(s.id, s));
     return map;
-  }, []);
+  }, [allSuppliers]);
 
   const userMap = React.useMemo(() => {
     const map = new Map<string, ManagedUser>();

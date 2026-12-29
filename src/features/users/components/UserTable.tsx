@@ -22,6 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { TablePagination, usePagination } from "@/components/common/TablePagination";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -65,6 +66,8 @@ export function UserTable({
   onToggleStatus,
   isCurrentUser,
 }: UserTableProps) {
+  const { page, setPage, pageSize, totalItems, totalPages, paginatedItems } = usePagination(users, 10);
+
   const renderSortIcon = (field: UserSortField) => {
     if (sortField !== field) {
       return <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground/60" />;
@@ -173,7 +176,7 @@ export function UserTable({
         </TableHeader>
 
         <TableBody>
-          {users.map((user) => {
+          {paginatedItems.map((user) => {
             const isSelf = isCurrentUser(user.id);
 
             return (
@@ -237,7 +240,7 @@ export function UserTable({
                 </TableCell>
 
                 {/* Updated At */}
-                <TableCell className="py-3.5 text-xs text-muted-foreground font-mono tabular-nums">
+                <TableCell className="py-3.5 text-xs text-muted-foreground font-mono tabular-nums whitespace-nowrap">
                   {formatDate(user.updatedAt)}
                 </TableCell>
 
@@ -323,6 +326,13 @@ export function UserTable({
           })}
         </TableBody>
       </Table>
+      <TablePagination
+        page={page}
+        totalPages={totalPages}
+        totalItems={totalItems}
+        pageSize={pageSize}
+        onPageChange={setPage}
+      />
     </div>
   );
 }

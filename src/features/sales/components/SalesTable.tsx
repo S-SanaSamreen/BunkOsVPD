@@ -21,6 +21,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { TablePagination, usePagination } from "@/components/common/TablePagination";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -71,6 +72,8 @@ export function SalesTable({
   onEditSales,
   userRole,
 }: SalesTableProps) {
+  const { page, setPage, pageSize, totalItems, totalPages, paginatedItems } = usePagination(shiftGroups, 10);
+
   const renderSortIcon = (field: SalesSortField) => {
     if (sortField !== field) {
       return <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground/60" />;
@@ -168,7 +171,7 @@ export function SalesTable({
           </TableHeader>
 
           <TableBody>
-            {shiftGroups.map((group) => {
+            {paginatedItems.map((group) => {
               const station = stationMap.get(group.stationId);
               const shift = shiftMap.get(group.shiftId);
               const uniqueAttendants = Array.from(
@@ -334,6 +337,13 @@ export function SalesTable({
             })}
           </TableBody>
         </Table>
+        <TablePagination
+          page={page}
+          totalPages={totalPages}
+          totalItems={totalItems}
+          pageSize={pageSize}
+          onPageChange={setPage}
+        />
       </div>
     </TooltipProvider>
   );
