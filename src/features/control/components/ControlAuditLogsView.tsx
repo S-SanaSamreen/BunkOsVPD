@@ -13,6 +13,7 @@ import { useControlAuditLogs, useOrganizations } from "../hooks/useControl";
 import { PlatformAuditLog } from "@/types/control";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TablePagination, usePagination } from "@/components/common/TablePagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -43,6 +44,7 @@ export function ControlAuditLogsView() {
     organizationId: selectedOrgId,
     result: resultFilter !== "ALL" ? (resultFilter as "SUCCESS" | "FAILED" | "DENIED") : undefined,
   });
+  const { page, setPage, pageSize, totalItems, totalPages, paginatedItems } = usePagination(logs, 10);
 
   const [selectedLog, setSelectedLog] = React.useState<PlatformAuditLog | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = React.useState(false);
@@ -143,7 +145,7 @@ export function ControlAuditLogsView() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {logs.map((log) => (
+              {paginatedItems.map((log) => (
                 <TableRow
                   key={log.id}
                   className="cursor-pointer hover:bg-muted/40 transition-colors"
@@ -204,6 +206,13 @@ export function ControlAuditLogsView() {
               ))}
             </TableBody>
           </Table>
+          <TablePagination
+            page={page}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            pageSize={pageSize}
+            onPageChange={setPage}
+          />
         </div>
       )}
 

@@ -528,7 +528,7 @@ def get_analytics_dashboard(
     _user: Dict[str, Any] = Depends(get_current_user),
 ):
     sid = stationId if stationId and stationId != "ALL" else None
-    cache_key = f"insights:dashboard:dealer:{sid or 'ALL'}"
+    cache_key = f"insights:analytics:{sid or 'ALL'}"
     cached = cache_get(cache_key)
     if cached is not None:
         return cached

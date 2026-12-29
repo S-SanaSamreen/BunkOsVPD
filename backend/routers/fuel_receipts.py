@@ -279,7 +279,7 @@ def record_discrepancy(
 def verify_receipt(
     receipt_id: str,
     body: Dict[str, Any],
-    current_user: Dict[str, Any] = Depends(require_roles("DEALER_OWNER", "STATION_MANAGER", "SUPER_ADMIN")),
+    current_user: Dict[str, Any] = Depends(require_roles("STATION_MANAGER")),
 ):
     rows = supabase.table("fuel_receipts").select("*").eq("id", receipt_id).limit(1).execute().data or []
     if not rows:
@@ -296,6 +296,15 @@ def verify_receipt(
     now_iso = datetime.now(timezone.utc).isoformat()
 
     if action == "verify":
+        has_discrepancy = float(receipt.get("variance") or 0) != 0 or receipt.get("status") == "Discrepancy"
+        notes = str(body.get("notes") or "").strip()
+        if has_discrepancy and not notes:
+            raise HTTPException(
+                status_code=400,
+                detail="Verification notes are required when there is a discrepancy.",
+            )
+        existing_notes = receipt.get("notes") or ""
+        updated_notes = f"{existing_notes} | Verification: {notes}".strip(" |") if notes else existing_notes
         updated = (
             supabase.table("fuel_receipts")
             .update(
@@ -304,6 +313,7 @@ def verify_receipt(
                     "verified_by": verified_by,
                     "verified_at": now_iso,
                     "updated_at": now_iso,
+                    "notes": updated_notes or None,
                 }
             )
             .eq("id", receipt_id)

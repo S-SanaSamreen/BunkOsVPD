@@ -196,8 +196,8 @@ export function StationTable({
               </TableCell>
 
               {/* Station Code */}
-              <TableCell className="py-3.5">
-                <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-muted text-muted-foreground border border-border/70">
+              <TableCell className="py-3.5 whitespace-nowrap">
+                <span className="inline-block font-mono text-xs font-semibold px-2 py-0.5 rounded bg-muted text-muted-foreground border border-border/70 whitespace-nowrap">
                   {station.code}
                 </span>
               </TableCell>
@@ -237,7 +237,7 @@ export function StationTable({
               </TableCell>
 
               {/* Updated */}
-              <TableCell className="py-3.5 text-xs text-muted-foreground font-mono tabular-nums">
+              <TableCell className="py-3.5 text-xs text-muted-foreground font-mono tabular-nums whitespace-nowrap">
                 {formatDate(station.updatedAt)}
               </TableCell>
 

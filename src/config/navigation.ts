@@ -99,26 +99,8 @@ export const BUNKOS_NAVIGATION_ITEMS: NavItem[] = [
     allowedRoles: ["DEALER_OWNER"],
     plane: "WEB",
   },
-  {
-    id: "dealer-analytics",
-    label: "Analytics",
-    href: ROUTES.DEALER.ANALYTICS,
-    icon: BarChart3,
-    group: "Sales & finance",
-    allowedRoles: ["DEALER_OWNER"],
-    plane: "WEB",
-  },
 
   // --- FINANCE ---
-  {
-    id: "dealer-reconciliation",
-    label: "Payment checks",
-    href: ROUTES.DEALER.SALES,
-    icon: CheckSquare,
-    group: "Sales & finance",
-    allowedRoles: ["DEALER_OWNER"],
-    plane: "WEB",
-  },
   {
     id: "dealer-credit",
     label: "Customer credit",

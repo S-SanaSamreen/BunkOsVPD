@@ -5,7 +5,8 @@ import { ReportFilterBar } from "./ReportFilterBar";
 import { ReportSummaryCards } from "./ReportSummaryCards";
 import { ReportTable } from "./ReportTable";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { AlertCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { AlertCircle, CheckCircle2, Download } from "lucide-react";
 
 function escapeCsvCell(val: unknown): string {
   const s = val === null || val === undefined ? "" : String(val);
@@ -30,8 +31,36 @@ export function ReportsManagementView() {
     refresh,
   } = useReports();
 
+  const [hasGenerated, setHasGenerated] = React.useState(false);
+
+  const handleCategoryChange = React.useCallback(
+    (nextCategory: typeof category) => {
+      setHasGenerated(false);
+      setCategory(nextCategory);
+    },
+    [setCategory]
+  );
+
+  const handleFilterChange = React.useCallback(
+    (nextFilter: Parameters<typeof handleFilter>[0]) => {
+      setHasGenerated(false);
+      handleFilter(nextFilter);
+    },
+    [handleFilter]
+  );
+
+  const handleGenerate = React.useCallback(() => {
+    setHasGenerated(true);
+    refresh();
+  }, [refresh]);
+
+  const handleReset = React.useCallback(() => {
+    setHasGenerated(false);
+    resetFilters();
+  }, [resetFilters]);
+
   const handleExportCsv = React.useCallback(() => {
-    if (!dataset || dataset.rows.length === 0) return;
+    if (!hasGenerated || !dataset || dataset.rows.length === 0) return;
 
     const header = dataset.columns.map((c) => escapeCsvCell(c.label)).join(",");
     const lines = dataset.rows.map((row) =>
@@ -49,23 +78,36 @@ export function ReportsManagementView() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-  }, [dataset, category]);
+  }, [hasGenerated, dataset, category]);
 
   return (
     <div className="space-y-6">
       <ReportFilterBar
         category={category}
-        onCategoryChange={setCategory}
+        onCategoryChange={handleCategoryChange}
         filter={filter}
-        onFilterChange={handleFilter}
+        onFilterChange={handleFilterChange}
         stations={stations}
         isDealer={isDealer}
         isLoading={loading}
-        canExport={Boolean(dataset && dataset.rows.length > 0)}
-        onApply={refresh}
-        onReset={resetFilters}
-        onExportCsv={handleExportCsv}
+        onApply={handleGenerate}
+        onReset={handleReset}
       />
+
+      {hasGenerated && !loading && !error && dataset && dataset.rows.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+            <span>
+              <strong>{category.replace(/_/g, " ")}</strong> report generated ({dataset.rows.length} rows ready).
+            </span>
+          </div>
+          <Button size="sm" onClick={handleExportCsv} className="gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white">
+            <Download className="h-3.5 w-3.5" />
+            Download CSV
+          </Button>
+        </div>
+      )}
 
       {error && (
         <Alert variant="destructive">

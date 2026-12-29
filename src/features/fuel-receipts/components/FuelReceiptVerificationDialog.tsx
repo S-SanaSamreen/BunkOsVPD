@@ -39,10 +39,13 @@ function InnerForm({
   onCancel,
 }: Omit<FuelReceiptVerificationDialogProps, "open" | "onOpenChange"> & { onCancel: () => void }) {
   const [returnReason, setReturnReason] = React.useState("");
+  const [verificationNotes, setVerificationNotes] = React.useState("");
   const [formError, setFormError] = React.useState<string | null>(null);
   const [showReturnForm, setShowReturnForm] = React.useState(false);
 
   if (!receipt) return null;
+
+  const hasDiscrepancy = receipt.variance !== 0 || receipt.status === "Discrepancy";
 
   const station = stationMap.get(receipt.stationId);
   const tank = tankMap.get(receipt.receivingTankId);
@@ -57,8 +60,15 @@ function InnerForm({
 
   const handleVerify = async () => {
     setFormError(null);
+    if (hasDiscrepancy && !verificationNotes.trim()) {
+      setFormError("Verification notes are required when there is a discrepancy.");
+      return;
+    }
     try {
-      await onSubmit(receipt.id, { action: "verify" });
+      await onSubmit(receipt.id, {
+        action: "verify",
+        ...(verificationNotes.trim() ? { notes: verificationNotes.trim() } : {}),
+      } as FuelReceiptVerificationData);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Failed to verify receipt.");
     }
@@ -200,6 +210,22 @@ function InnerForm({
                 onChange={(e) => setReturnReason(e.target.value)}
                 rows={3}
                 className="resize-none"
+              />
+            </div>
+          )}
+
+          {!showReturnForm && hasDiscrepancy && (
+            <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3">
+              <Label htmlFor="verify-notes" className="text-xs font-semibold text-amber-900">
+                Discrepancy / Verification Notes <span className="text-destructive">*</span>
+              </Label>
+              <Textarea
+                id="verify-notes"
+                placeholder="Explain the shortage/excess variance before verifying..."
+                value={verificationNotes}
+                onChange={(e) => setVerificationNotes(e.target.value)}
+                rows={3}
+                className="resize-none bg-white"
               />
             </div>
           )}
