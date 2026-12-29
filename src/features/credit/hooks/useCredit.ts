@@ -1,5 +1,6 @@
 import * as React from "react";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { useShell } from "@/components/layout/ShellContext";
 import { creditService } from "../services/creditService";
 import {
   CreditCustomer,
@@ -16,6 +17,7 @@ import {
 
 export function useCredit() {
   const { user } = useAuth();
+  const { currentStation } = useShell();
 
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -44,12 +46,14 @@ export function useCredit() {
       return;
     }
 
+    const activeStationId = isDealer ? (currentStation?.id || undefined) : undefined;
+
     try {
       const [custs, txns, pymts, sum] = await Promise.all([
-        creditService.getCustomers(dealerId, filter, sortField, sortDirection),
-        creditService.getAllTransactions(dealerId),
-        creditService.getAllPayments(dealerId),
-        creditService.getSummaryMetrics(dealerId),
+        creditService.getCustomers(dealerId, filter, sortField, sortDirection, activeStationId),
+        creditService.getAllTransactions(dealerId, activeStationId),
+        creditService.getAllPayments(dealerId, activeStationId),
+        creditService.getSummaryMetrics(dealerId, activeStationId),
       ]);
       setCustomers(custs);
       setTransactions(txns);
@@ -61,7 +65,7 @@ export function useCredit() {
     } finally {
       setLoading(false);
     }
-  }, [dealerId, filter, sortField, sortDirection, isDealer, isManager]);
+  }, [dealerId, filter, sortField, sortDirection, isDealer, isManager, currentStation?.id]);
 
   React.useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect

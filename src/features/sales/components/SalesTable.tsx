@@ -202,23 +202,20 @@ export function SalesTable({
                   {/* Shift & Station */}
                   <TableCell className="font-medium">
                     <div className="flex flex-col gap-1">
-                      <div className="flex items-center gap-1.5 flex-wrap">
+                      <div className="flex items-center gap-1.5 whitespace-nowrap">
                         <Scale className="h-3.5 w-3.5 text-primary shrink-0" />
                         <span className="font-mono font-semibold text-xs text-primary">
                           {shift?.shiftCode || group.shiftId}
                         </span>
-                        {shift?.shiftDate && (
-                          <span className="text-xs font-mono text-muted-foreground">
-                            • {shift.shiftDate}
-                          </span>
-                        )}
                       </div>
-                      <div className="pl-5">
-                        <ShiftStreamPills fuelRec={group.fuelRec} lubricantsRec={group.lubricantsRec} />
-                      </div>
-                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground pl-5">
+                      {shift?.shiftDate && (
+                        <span className="text-xs font-mono text-muted-foreground whitespace-nowrap">
+                          {shift.shiftDate}
+                        </span>
+                      )}
+                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground whitespace-nowrap">
                         <Building2 className="h-3 w-3 shrink-0" />
-                        <span className="truncate max-w-[160px]">
+                        <span>
                           {station?.name || group.stationId}
                         </span>
                       </div>
@@ -237,28 +234,16 @@ export function SalesTable({
 
                   {/* Expected Sales */}
                   <TableCell className="text-right">
-                    <div className="font-mono font-semibold text-sm text-foreground">
+                    <div className="font-mono font-semibold text-sm text-foreground whitespace-nowrap">
                       {formatCurrency(group.expectedAmount)}
                     </div>
-                    {group.fuelRec && group.lubricantsRec && (
-                      <div className="text-xs font-mono text-muted-foreground">
-                        F: {formatCurrency(group.fuelRec.expectedAmount)} • L:{" "}
-                        {formatCurrency(group.lubricantsRec.expectedAmount)}
-                      </div>
-                    )}
                   </TableCell>
 
                   {/* Recorded Collections */}
                   <TableCell className="text-right">
-                    <div className="font-mono font-semibold text-sm text-foreground">
+                    <div className="font-mono font-semibold text-sm text-foreground whitespace-nowrap">
                       {formatCurrency(group.recordedAmount)}
                     </div>
-                    {group.fuelRec && group.lubricantsRec && (
-                      <div className="text-xs font-mono text-muted-foreground">
-                        F: {formatCurrency(group.fuelRec.recordedAmount)} • L:{" "}
-                        {formatCurrency(group.lubricantsRec.recordedAmount)}
-                      </div>
-                    )}
                   </TableCell>
 
                   {/* Variance */}

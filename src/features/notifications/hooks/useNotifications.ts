@@ -8,16 +8,25 @@ import { useShell } from "@/components/layout/ShellContext";
 export function useNotifications() {
   const { user, role } = useAuth();
   const { stations } = useStations();
-  const { markNotificationAsRead: shellMarkRead, markAllNotificationsAsRead: shellMarkAllRead } = useShell();
+  const { currentStation, markNotificationAsRead: shellMarkRead, markAllNotificationsAsRead: shellMarkAllRead } = useShell();
   
   const isDealer = role === "DEALER_OWNER" || role === "SUPER_ADMIN";
-  const defaultStationId = isDealer ? "ALL" : (user?.stationId || "");
+  const defaultStationId = isDealer ? (currentStation?.id || "ALL") : (user?.stationId || "");
 
   const [filter, setFilter] = useState<NotificationFilter>({
     stationId: defaultStationId,
     status: "ALL",
     severity: "ALL",
   });
+
+  useEffect(() => {
+    if (role === "DEALER_OWNER") {
+      setFilter((prev) => ({
+        ...prev,
+        stationId: currentStation?.id || "ALL",
+      }));
+    }
+  }, [role, currentStation?.id]);
 
   const [notifications, setNotifications] = useState<SystemNotification[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,8 +59,7 @@ export function useNotifications() {
 
   useEffect(() => {
     loadData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filter]);
+  }, [loadData]);
 
   const handleFilter = (newFilter: Partial<NotificationFilter>) => {
     setFilter(prev => ({ ...prev, ...newFilter }));

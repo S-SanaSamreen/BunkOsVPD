@@ -21,7 +21,6 @@ import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/status/StatusBadge";
 import {
   Gauge,
-  Clock,
   Coins,
   QrCode,
   FileText,
@@ -41,7 +40,7 @@ export function AttendantDashboardView() {
     []
   );
 
-  const { data, isLoading, isRefreshing, error, refresh } = useDashboardData(fetcher);
+  const { data, isLoading, error, refresh } = useDashboardData(fetcher);
   const { activeShift, isLoading: shiftsLoading } = useAttendantShiftHistory();
   const { summary: lubSummary, isLoading: lubricantsLoading } = useLubricants(
     activeShift
@@ -97,25 +96,12 @@ export function AttendantDashboardView() {
 
   return (
     <div className="space-y-6 select-none max-w-5xl mx-auto">
-      {/* 1. Header with Duty Status */}
+      {/* 1. Header */}
       <DashboardHeader
         title="My shift"
         description="Check your readings and payments before handover"
         stationName={data.stationName}
         stationCode={data.stationCode}
-        lastRefreshedAt={data.lastRefreshedAt}
-        isRefreshing={isRefreshing}
-        onRefresh={refresh}
-        actions={waitingForShift ? <Skeleton className="h-6 w-32 rounded-full" /> :
-          <Badge variant="default" size="sm" className="gap-1.5 px-3 py-1 font-semibold text-xs bg-primary">
-            <Clock className="h-3.5 w-3.5" />
-            <span>
-              {activeShift
-                ? `${activeShift.shiftCode} (${activeShift.status})`
-                : `${data.currentShift.shiftCode} (${data.currentShift.elapsedTime})`}
-            </span>
-          </Badge>
-        }
       />
 
       {/* 3. Primary Action-Oriented Cards */}

@@ -24,8 +24,14 @@ import { DealerRevenueSummaryCards } from "./DealerRevenueSummaryCards";
 import { DealerPaymentCollectionSummary } from "./DealerPaymentCollectionSummary";
 
 export function DealerDashboardView() {
-  const { stations, isStationLoading } = useShell();
-  const [selectedStationId, setSelectedStationId] = React.useState<string>("ALL");
+  const { stations, currentStation, isStationLoading } = useShell();
+  const [selectedStationId, setSelectedStationId] = React.useState<string>(
+    currentStation?.id || "ALL"
+  );
+
+  React.useEffect(() => {
+    setSelectedStationId(currentStation?.id || "ALL");
+  }, [currentStation?.id]);
 
   const fetcher = React.useCallback(
     () => dashboardService.getDealerDashboard(selectedStationId === "ALL" ? undefined : selectedStationId),

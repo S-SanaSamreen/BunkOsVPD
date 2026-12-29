@@ -24,9 +24,11 @@ import { stationService } from "@/features/stations/services/stationService";
 import { shiftService } from "@/features/shifts/services/shiftService";
 import { userService } from "@/features/users/services/userService";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { useShell } from "@/components/layout/ShellContext";
 
 export function useSales() {
   const { user: authUser, role } = useAuth();
+  const { currentStation } = useShell();
 
   const [sales, setSales] = React.useState<SaleRecord[]>([]);
   const [reconciliations, setReconciliations] = React.useState<PaymentReconciliation[]>([]);
@@ -49,7 +51,15 @@ export function useSales() {
 
   // Filters & Sorting
   const [searchQuery, setSearchQuery] = React.useState<string>("");
-  const [stationFilter, setStationFilter] = React.useState<string | "ALL">("ALL");
+  const [stationFilter, setStationFilter] = React.useState<string | "ALL">(
+    role === "DEALER_OWNER" && currentStation?.id ? currentStation.id : "ALL"
+  );
+
+  React.useEffect(() => {
+    if (role === "DEALER_OWNER") {
+      setStationFilter(currentStation?.id || "ALL");
+    }
+  }, [role, currentStation?.id]);
   const [shiftFilter, setShiftFilter] = React.useState<string | "ALL">("ALL");
   const [statusFilter, setStatusFilter] = React.useState<ReconciliationStatus | "ALL">("ALL");
   const [paymentMethodFilter, setPaymentMethodFilter] = React.useState<PaymentMethod | "ALL">("ALL");

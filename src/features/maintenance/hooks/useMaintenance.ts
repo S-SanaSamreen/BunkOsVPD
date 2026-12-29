@@ -2,16 +2,18 @@ import { useState, useEffect, useCallback } from "react";
 import { MaintenanceRecord, MaintenanceFilter, MaintenanceSortField, MaintenanceSortDirection, MaintenanceSummaryMetrics } from "@/types/maintenance";
 import { MockMaintenanceService } from "../services/maintenanceService";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { useShell } from "@/components/layout/ShellContext";
 import { useStations } from "@/features/stations/hooks/useStations";
 import { useUsers } from "@/features/users/hooks/useUsers";
 
 export function useMaintenance() {
   const { user, role } = useAuth();
+  const { currentStation } = useShell();
   const { stations } = useStations();
   const { users } = useUsers(); // Need users for assignment dropdowns
   
   const isDealer = role === "DEALER_OWNER" || role === "SUPER_ADMIN";
-  const defaultStationId = isDealer ? "ALL" : (user?.stationId || "");
+  const defaultStationId = isDealer ? (currentStation?.id || "ALL") : (user?.stationId || "");
 
   const [records, setRecords] = useState<MaintenanceRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -25,6 +27,15 @@ export function useMaintenance() {
     assetType: "ALL",
     search: "",
   });
+
+  useEffect(() => {
+    if (role === "DEALER_OWNER") {
+      setFilter((prev) => ({
+        ...prev,
+        stationId: currentStation?.id || "ALL",
+      }));
+    }
+  }, [role, currentStation?.id]);
 
   const [sortField, setSortField] = useState<MaintenanceSortField>("reportedAt");
   const [sortDirection, setSortDirection] = useState<MaintenanceSortDirection>("desc");
@@ -67,11 +78,8 @@ export function useMaintenance() {
   }, [user, filter, sortField, sortDirection, isDealer]);
 
   useEffect(() => {
-    // We intentionally don't include loadData in dependency array here to avoid cascading loops
-    // Alternatively, we remove the hook effect or ignore the lint warning. We will ignore the lint warning via eslint-disable.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     loadData();
-  }, []);
+  }, [loadData]);
 
   const handleFilter = (newFilter: Partial<MaintenanceFilter>) => {
     setFilter(prev => ({ ...prev, ...newFilter }));

@@ -91,6 +91,7 @@ def _serialize_payment(row: Dict[str, Any]) -> Dict[str, Any]:
 @router.get("/customers")
 def get_customers(
     dealerId: Optional[str] = Query(default=None),
+    stationId: Optional[str] = Query(default=None),
     search: Optional[str] = Query(default=None),
     status_filter: Optional[str] = Query(default=None, alias="status"),
     customerType: Optional[str] = Query(default=None),
@@ -104,6 +105,8 @@ def get_customers(
     query = _apply_manager_station_scope(query, _user)
     if query is None:
         return []
+    if stationId and stationId != "ALL" and _user.get("role") != "STATION_MANAGER":
+        query = query.eq("station_id", stationId)
     if status_filter and status_filter != "ALL":
         query = query.eq("status", status_filter)
     if customerType and customerType != "ALL":
@@ -132,11 +135,14 @@ def get_customers(
 @router.get("/summary")
 def get_summary_metrics(
     dealerId: Optional[str] = Query(default=None),
+    stationId: Optional[str] = Query(default=None),
     _user: Dict[str, Any] = Depends(require_roles(*_CREDIT_ROLES)),
 ):
     query = supabase.table("credit_customers").select("*")
     query = query.eq("dealer_id", resolve_dealer_id(dealerId, _user))
     query = _apply_manager_station_scope(query, _user)
+    if query is not None and stationId and stationId != "ALL" and _user.get("role") != "STATION_MANAGER":
+        query = query.eq("station_id", stationId)
     rows = (query.execute().data or []) if query is not None else []
 
     total_limit = sum(float(r.get("credit_limit") or 0) for r in rows)
@@ -157,6 +163,7 @@ def get_summary_metrics(
 @router.get("/transactions")
 def get_transactions(
     dealerId: Optional[str] = Query(default=None),
+    stationId: Optional[str] = Query(default=None),
     customerId: Optional[str] = Query(default=None),
     _user: Dict[str, Any] = Depends(require_roles(*_CREDIT_ROLES)),
 ):
@@ -165,6 +172,8 @@ def get_transactions(
     query = _apply_manager_station_scope(query, _user)
     if query is None:
         return []
+    if stationId and stationId != "ALL" and _user.get("role") != "STATION_MANAGER":
+        query = query.eq("station_id", stationId)
     if customerId:
         query = query.eq("customer_id", customerId)
     rows = query.order("transaction_date", desc=True).execute().data or []
@@ -174,6 +183,7 @@ def get_transactions(
 @router.get("/payments")
 def get_payments(
     dealerId: Optional[str] = Query(default=None),
+    stationId: Optional[str] = Query(default=None),
     customerId: Optional[str] = Query(default=None),
     _user: Dict[str, Any] = Depends(require_roles(*_CREDIT_ROLES)),
 ):
@@ -182,6 +192,8 @@ def get_payments(
     query = _apply_manager_station_scope(query, _user)
     if query is None:
         return []
+    if stationId and stationId != "ALL" and _user.get("role") != "STATION_MANAGER":
+        query = query.eq("station_id", stationId)
     if customerId:
         query = query.eq("customer_id", customerId)
     rows = query.order("payment_date", desc=True).execute().data or []
