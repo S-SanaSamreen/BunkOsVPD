@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { ROLE_LANDING_ROUTES, ROUTES } from "@/lib/constants/routes";
+import { LandingPage } from "@/features/landing/LandingPage";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function RootPage() {
@@ -12,7 +13,7 @@ export default function RootPage() {
 
   React.useEffect(() => {
     // Wait until initial session check completes
-    if (status === "authenticating") return;
+    if (status === "authenticating" || status === "unauthenticated") return;
 
     if (!isAuthenticated || !role) {
       router.replace(ROUTES.LOGIN);
@@ -22,6 +23,10 @@ export default function RootPage() {
     const targetRoute = ROLE_LANDING_ROUTES[role] || ROUTES.LOGIN;
     router.replace(targetRoute);
   }, [status, isAuthenticated, role, router]);
+
+  if (status === "unauthenticated") {
+    return <LandingPage />;
+  }
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4 select-none">

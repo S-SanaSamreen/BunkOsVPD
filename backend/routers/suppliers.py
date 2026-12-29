@@ -1,3 +1,4 @@
+from cache import cached_read
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
@@ -29,6 +30,7 @@ def _serialize_supplier(row: Dict[str, Any]) -> Dict[str, Any]:
 
 
 @router.get("")
+@cached_read(30)
 def get_suppliers(
     dealerId: Optional[str] = Query(default=None),
     status_filter: Optional[str] = Query(default=None, alias="status"),
@@ -65,6 +67,7 @@ def get_suppliers(
 
 
 @router.get("/summary")
+@cached_read(30)
 def get_supplier_summary(
     dealerId: Optional[str] = Query(default=None),
     _user: Dict[str, Any] = Depends(get_current_user),
@@ -83,6 +86,7 @@ def get_supplier_summary(
 
 
 @router.get("/cities")
+@cached_read(30)
 def get_available_cities(
     dealerId: Optional[str] = Query(default=None),
     _user: Dict[str, Any] = Depends(get_current_user),

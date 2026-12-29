@@ -1015,11 +1015,8 @@ INSERT INTO audit_logs (id, dealer_id, station_id, entity_type, entity_id, actio
   ('aud-seed-04', 'dealer-01', 'stn-01', 'MAINTENANCE', 'maint-01', 'CREATED', 'Reported Nozzle N-04 auto-cutoff sticking issue', 'usr-attendant-01', NOW() - INTERVAL '3 hours', 'HIGH')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO notifications (id, type, title, message, severity, status, station_id, recipient_roles, action_url, created_at) VALUES
-  ('notif-01', 'SHIFT_PENDING_VERIFICATION', 'Shift A Verification Pending', 'Ramesh Kannan submitted Morning Shift closing readings and ₹1,98,600 payment handover.', 'WARNING', 'UNREAD', 'stn-01', '{"STATION_MANAGER","DEALER_OWNER"}', '/manager/verification', NOW() - INTERVAL '30 minutes'),
-  ('notif-02', 'DELIVERY_DISCREPANCY', 'Tanker Delivery Awaiting Verification', 'IOCL MS delivery DEL-IOCL-8904 (9,980 L) is awaiting manager sign-off.', 'INFO', 'UNREAD', 'stn-01', '{"STATION_MANAGER"}', '/manager/deliveries', NOW() - INTERVAL '2 hours'),
-  ('notif-03', 'DOCUMENT_EXPIRING', 'Fire Safety NOC Expiring in 20 Days', 'Renew Fire Safety & Forecourt NOC (FIRE-TS-2026-109) for Highway Super Fuels.', 'CRITICAL', 'UNREAD', 'stn-01', '{"STATION_MANAGER","DEALER_OWNER"}', '/manager/compliance', NOW() - INTERVAL '6 hours')
-ON CONFLICT (id) DO NOTHING;
+-- Apply notification_reads.sql after this schema for personal alerts.
+
 
 INSERT INTO customer_submissions (id, type, station_id, name, phone, message, rating, submitted_at, status) VALUES
   ('sub-seed-01', 'feedback', 'stn-01', 'Karthikeya Reddy', '+91 98481 77665', 'Clean forecourt and quick UPI billing at Bay A.', 5, NOW() - INTERVAL '4 hours', 'new'),

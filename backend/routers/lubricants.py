@@ -1,3 +1,4 @@
+from cache import cached_read
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -92,6 +93,7 @@ def _build_pack_option(body: Dict[str, Any], pack_id: str = "pack-custom") -> Di
 
 
 @router.get("/catalog")
+@cached_read(30)
 def get_catalog(_user: Dict[str, Any] = Depends(get_current_user)):
     rows = supabase.table("lubricant_catalog").select("*").order("created_at", desc=True).execute().data or []
     return [_serialize_catalog_item(r) for r in rows]

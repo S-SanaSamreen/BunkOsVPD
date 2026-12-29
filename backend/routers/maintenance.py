@@ -1,3 +1,4 @@
+from cache import cached_read
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
@@ -72,6 +73,7 @@ def get_maintenance_records(
 
 
 @router.get("/summary")
+@cached_read(10)
 def get_summary_metrics(
     dealerId: Optional[str] = Query(default=None),
     stationId: Optional[str] = Query(default=None),

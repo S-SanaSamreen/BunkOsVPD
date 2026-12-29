@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from typing import Optional
 from datetime import datetime
 from auth_utils import get_current_user
-from cache import cache_get, cache_set, cache_delete_prefix
+from cache import cached_read
 from database import supabase
 
 router = APIRouter(
@@ -21,21 +21,18 @@ def _get_fuel_price_or_404(price_id: str) -> dict:
 
 
 @router.get("")
-def get_fuel_prices(stationId: Optional[str] = None):
-    key = f"fuel_prices:{stationId or 'ALL'}"
-    cached = cache_get(key)
-    if cached is not None:
-        return cached
+@cached_read(15)
+def get_fuel_prices(stationId: Optional[str] = None, _user: dict = Depends(get_current_user)):
     query = supabase.table("fuel_prices").select("*")
     if stationId and stationId != "ALL":
         query = query.eq("station_id", stationId)
     data = query.execute().data or []
-    cache_set(key, data, ttl_seconds=300)
     return data
 
 
 @router.get("/revisions")
-def get_revisions(stationId: Optional[str] = None):
+@cached_read(15)
+def get_revisions(stationId: Optional[str] = None, _user: dict = Depends(get_current_user)):
     query = supabase.table("fuel_price_revisions").select("*")
     if stationId and stationId != "ALL":
         query = query.eq("station_id", stationId)
@@ -78,6 +75,5 @@ def update_fuel_price(price_id: str, body: dict):
         "created_at": now,
     }
     supabase.table("fuel_price_revisions").insert(revision).execute()
-    cache_delete_prefix("fuel_prices:")
 
     return _get_fuel_price_or_404(price_id)

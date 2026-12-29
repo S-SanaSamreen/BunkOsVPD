@@ -1,3 +1,4 @@
+from cache import cached_read
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -112,12 +113,14 @@ def _load_nozzles_by_dispenser(station_id: Optional[str] = None) -> Dict[str, Li
 
 
 @router.get("/fuel-types")
+@cached_read(30)
 def get_available_fuel_types(_user: Dict[str, Any] = Depends(get_current_user)):
     rows = supabase.table("fuel_types").select("*").order("id").execute().data or []
     return [_serialize_fuel_type(r) for r in rows]
 
 
 @router.get("")
+@cached_read(30)
 def get_dispensers(
     stationId: Optional[str] = Query(default=None),
     search: Optional[str] = Query(default=None),
@@ -156,6 +159,7 @@ def get_dispensers(
 
 
 @router.get("/summary")
+@cached_read(30)
 def get_dispenser_summary(
     stationId: str = Query(...),
     _user: Dict[str, Any] = Depends(get_current_user),

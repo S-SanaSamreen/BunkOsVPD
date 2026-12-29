@@ -1,3 +1,4 @@
+from cache import cached_read
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -90,6 +91,7 @@ def get_dip_readings(
 
 
 @router.get("/summary")
+@cached_read(5)
 def get_dip_summary(
     stationId: str = Query(...),
     date: Optional[str] = Query(default=None),

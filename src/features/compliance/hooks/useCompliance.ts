@@ -9,11 +9,12 @@ import {
   ComplianceSortDirection,
   ComplianceDocumentFormData,
 } from "@/types/compliance";
-import { mockFuelStations } from "@/mocks/stations/stationMockData";
+import { useLiveReferences } from "@/lib/hooks/useLiveReferences";
 import { FuelStation } from "@/types/station";
 
 export function useCompliance() {
   const { user } = useAuth();
+  const { stations: liveStations } = useLiveReferences();
 
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -26,8 +27,8 @@ export function useCompliance() {
   const isManager = user?.role === "STATION_MANAGER";
 
   // Organization scope
-  const dealerId = "dealer-01";
-  const userStationId = user?.stationId || "stn-01";
+  const dealerId = user?.dealerId || "";
+  const userStationId = user?.stationId || "__unassigned__";
   const defaultStationId = isDealer ? "ALL" : userStationId;
 
   const [filter, setFilter] = React.useState<ComplianceFilter>({
@@ -44,9 +45,9 @@ export function useCompliance() {
   const stations: FuelStation[] = React.useMemo(
     () =>
       isDealer
-        ? mockFuelStations
-        : mockFuelStations.filter((s) => s.id === userStationId),
-    [isDealer, userStationId]
+        ? liveStations
+        : liveStations.filter((s) => s.id === userStationId),
+    [isDealer, userStationId, liveStations]
   );
 
   const fetchData = React.useCallback(async () => {

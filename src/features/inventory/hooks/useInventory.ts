@@ -18,10 +18,7 @@ import { FuelTypeRef } from "@/types/dispenser";
 import { ManagedUser } from "@/types/user";
 import { UserRole } from "@/types/common";
 import { inventoryService } from "../services/inventoryService";
-import { mockFuelStations } from "@/mocks/stations/stationMockData";
-import { mockFuelTanks } from "@/mocks/tanks/tankMockData";
-import { MOCK_FUEL_TYPES } from "@/mocks/dispensers/dispenserMockData";
-import { mockManagedUsers } from "@/mocks/users/userMockData";
+import { useLiveReferences } from "@/lib/hooks/useLiveReferences";
 import { useAuth } from "@/lib/auth/AuthContext";
 
 interface UseInventoryProps {
@@ -30,6 +27,8 @@ interface UseInventoryProps {
 
 export function useInventory({ forcedRole }: UseInventoryProps = {}) {
   const { user } = useAuth();
+  const { stations: liveStations, tanks: liveTanks, users, fuelTypes, error: referenceError } =
+    useLiveReferences({ tanks: true, users: true, fuelTypes: true });
   const activeRole: UserRole = forcedRole || user?.role || "DEALER_OWNER";
 
   // Role scoping
@@ -38,7 +37,7 @@ export function useInventory({ forcedRole }: UseInventoryProps = {}) {
   const isAttendant = activeRole === "PUMP_OPERATOR";
 
   // Default station for scoped roles
-  const userStationId = user?.stationId || "stn-01";
+  const userStationId = user?.stationId || "__unassigned__";
   const defaultStationId = isDealer ? "ALL" : userStationId;
 
   // State
@@ -85,39 +84,37 @@ export function useInventory({ forcedRole }: UseInventoryProps = {}) {
 
   // Lookup references
   const stations: FuelStation[] = React.useMemo(() => {
-    if (isDealer) return mockFuelStations;
-    return mockFuelStations.filter((s: FuelStation) => s.id === userStationId);
-  }, [isDealer, userStationId]);
+    if (isDealer) return liveStations;
+    return liveStations.filter((s: FuelStation) => s.id === userStationId);
+  }, [isDealer, userStationId, liveStations]);
 
   const tanks: FuelTank[] = React.useMemo(() => {
     if (filter.stationId && filter.stationId !== "ALL") {
-      return mockFuelTanks.filter((t: FuelTank) => t.stationId === filter.stationId);
+      return liveTanks.filter((t: FuelTank) => t.stationId === filter.stationId);
     }
     if (!isDealer) {
-      return mockFuelTanks.filter((t: FuelTank) => t.stationId === userStationId);
+      return liveTanks.filter((t: FuelTank) => t.stationId === userStationId);
     }
-    return mockFuelTanks;
-  }, [filter.stationId, isDealer, userStationId]);
-
-  const fuelTypes: FuelTypeRef[] = MOCK_FUEL_TYPES;
+    return liveTanks;
+  }, [filter.stationId, isDealer, userStationId, liveTanks]);
 
   const stationMap = React.useMemo(() => {
     const map = new Map<string, FuelStation>();
-    mockFuelStations.forEach((s: FuelStation) => map.set(s.id, s));
+    liveStations.forEach((s: FuelStation) => map.set(s.id, s));
     return map;
-  }, []);
+  }, [liveStations]);
 
   const tankMap = React.useMemo(() => {
     const map = new Map<string, FuelTank>();
-    mockFuelTanks.forEach((t: FuelTank) => map.set(t.id, t));
+    liveTanks.forEach((t: FuelTank) => map.set(t.id, t));
     return map;
-  }, []);
+  }, [liveTanks]);
 
   const userMap = React.useMemo(() => {
     const map = new Map<string, ManagedUser>();
-    mockManagedUsers.forEach((u: ManagedUser) => map.set(u.id, u));
+    users.forEach((u: ManagedUser) => map.set(u.id, u));
     return map;
-  }, []);
+  }, [users]);
 
   // Fetch logic
   const fetchData = React.useCallback(async () => {
@@ -308,7 +305,7 @@ export function useInventory({ forcedRole }: UseInventoryProps = {}) {
     adjustmentRequests,
     summary,
     loading,
-    error,
+    error: error || referenceError,
     isMutating,
 
     // References

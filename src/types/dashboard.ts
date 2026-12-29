@@ -259,17 +259,37 @@ export interface PaymentCollectionSummaryItem {
 export interface ManagerDashboardData {
   stationId: string;
   stationName: string;
-  activeShift: ActiveShiftSummary;
+  collectionMethods?: string[];
+  activeShift: Omit<ActiveShiftSummary, "id" | "shiftCode" | "startTime" | "endTime" | "managerName" | "activeNozzlesCount"> & {
+    id: string | null;
+    shiftCode: string | null;
+    startTime: string | null;
+    endTime?: string | null;
+    managerName?: string;
+    activeNozzlesCount?: number;
+  };
   metrics: {
     todaySales: DashboardMetric;
     fuelDispensed: DashboardMetric;
     openingDipStock: DashboardMetric;
     activeAttendants: DashboardMetric;
     cashReconciled: DashboardMetric;
-    dipVariance: DashboardMetric;
+    dipVariance?: DashboardMetric;
   };
   hourlyDispenseTrend: DashboardChartPoint[];
-  tanks: TankInventorySummary[];
+  tanks: Array<{
+    id: string;
+    tankName: string;
+    fuelGrade: string | null;
+    capacityLitres: number | null;
+    currentVolumeLitres: number | null;
+    percentageFull: number | null;
+    waterLevelMm: number | null;
+    lastDipCm: number | null;
+    lastMeasuredAt: string | null;
+    readingDate?: string | null;
+    status: TankInventorySummary["status"] | "Not recorded" | "Check reading" | "Unavailable" | "Status unavailable";
+  }>;
   attendantRoster: Array<{
     operatorId: string;
     operatorName: string;

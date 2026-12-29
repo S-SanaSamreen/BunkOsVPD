@@ -1,3 +1,4 @@
+from cache import cached_read
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
@@ -89,6 +90,7 @@ def get_receipts(
 
 
 @router.get("/summary")
+@cached_read(5)
 def get_receipt_summary(
     stationId: Optional[str] = Query(default=None),
     _user: Dict[str, Any] = Depends(get_current_user),

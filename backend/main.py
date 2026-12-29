@@ -1,4 +1,4 @@
-import os
+from cache import invalidate_after_write, redis_status
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from routers import (
@@ -31,6 +31,8 @@ from routers import (
 )
 
 app = FastAPI(title="BunkOS API", version="1.0.0")
+
+app.middleware("http")(invalidate_after_write)
 
 # CORS Configuration - Allow all origins for development and production
 # In production, you should restrict this to specific domains
@@ -77,13 +79,4 @@ def root():
 
 @app.api_route("/health", methods=["GET", "HEAD"])
 def health():
-    redis_url = os.getenv("REDIS_URL")
-    if not redis_url:
-        return {"status": "ok", "redis": "not_configured"}
-    try:
-        import redis
-        client = redis.from_url(redis_url, socket_connect_timeout=2, socket_timeout=2)
-        client.ping()
-        return {"status": "ok", "redis": "connected"}
-    except Exception as exc:
-        return {"status": "ok", "redis": f"error: {exc}"}
+    return {"status": "ok", "redis": redis_status()}

@@ -11,15 +11,16 @@ import { FuelTank } from "@/types/tank";
 import { FuelInventory } from "@/types/inventory";
 import { dipReadingService } from "../services/dipReadingService";
 import { inventoryService } from "@/features/inventory/services/inventoryService";
-import { mockFuelTanks } from "@/mocks/tanks/tankMockData";
+import { useLiveReferences } from "@/lib/hooks/useLiveReferences";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { useShell } from "@/components/layout/ShellContext";
 
 export function useDipReadings() {
   const { user } = useAuth();
+  const { tanks, error: referenceError } = useLiveReferences({ tanks: true });
   const { currentStation } = useShell();
 
-  const stationId = currentStation?.id || user?.stationId || "stn-01";
+  const stationId = currentStation?.id || user?.stationId || "__unassigned__";
   const todayStr = React.useMemo(() => new Date().toISOString().split("T")[0], []);
 
   const [readings, setReadings] = React.useState<DipReading[]>([]);
@@ -46,10 +47,10 @@ export function useDipReadings() {
 
   const stationTanks: FuelTank[] = React.useMemo(
     () =>
-      mockFuelTanks.filter(
+      tanks.filter(
         (t) => t.stationId === stationId && t.status === "Active"
       ),
-    [stationId]
+    [stationId, tanks]
   );
 
   const effectiveTankId = React.useMemo(() => {
@@ -161,7 +162,7 @@ export function useDipReadings() {
     summary,
     loading,
     isMutating,
-    error,
+    error: error || referenceError,
     filter: { ...filter, tankId: effectiveTankId },
     setFilter,
     fetchData,

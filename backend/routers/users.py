@@ -167,7 +167,7 @@ def create_user(
         "station_ids": station_ids,
         "assigned_stations": station_ids,
         "permissions": ROLE_PERMISSIONS.get(role, []),
-        "created_at": now,
+        # Database time matches the notification creation clock.
         "updated_at": now,
     }
     inserted = supabase.table("users").insert(row).execute().data

@@ -12,7 +12,7 @@ import { apiFetch } from "@/lib/api/client";
  */
 export interface IDashboardService {
   getDealerDashboard(stationId?: string): Promise<DealerDashboardData>;
-  getManagerDashboard(stationId?: string): Promise<ManagerDashboardData>;
+  getManagerDashboard(stationId: string): Promise<ManagerDashboardData>;
   getAttendantDashboard(operatorId?: string): Promise<AttendantDashboardData>;
   getControlDashboard(): Promise<ControlDashboardData>;
 }
@@ -25,11 +25,9 @@ export class ApiDashboardService implements IDashboardService {
     return apiFetch<DealerDashboardData>(`/insights/dashboard/dealer${qs ? `?${qs}` : ""}`);
   }
 
-  async getManagerDashboard(stationId?: string): Promise<ManagerDashboardData> {
-    const params = new URLSearchParams();
-    if (stationId && stationId !== "ALL") params.set("stationId", stationId);
-    const qs = params.toString();
-    return apiFetch<ManagerDashboardData>(`/insights/dashboard/manager${qs ? `?${qs}` : ""}`);
+  async getManagerDashboard(stationId: string): Promise<ManagerDashboardData> {
+    const params = new URLSearchParams({ stationId });
+    return apiFetch<ManagerDashboardData>(`/insights/dashboard/manager?${params}`, { cache: "no-store" });
   }
 
   async getAttendantDashboard(operatorId?: string): Promise<AttendantDashboardData> {

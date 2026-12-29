@@ -58,4 +58,4 @@ class ApiNotificationService implements INotificationService {
   }
 }
 
-export const MockNotificationService = new ApiNotificationService();
+export const notificationService = new ApiNotificationService();

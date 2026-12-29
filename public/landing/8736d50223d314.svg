@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="180" viewBox="0 0 840 180">
+<defs>
+<linearGradient id="sky" x2="1" y2=".3"><stop stop-color="#f9fffd"/><stop offset="1" stop-color="#b2edea"/></linearGradient>
+<linearGradient id="teal"><stop stop-color="#41c8ba"/><stop offset=".58" stop-color="#00877e"/><stop offset=".98" stop-color="#005458"/><stop offset="1" stop-color="#027974"/></linearGradient>
+<linearGradient id="metal"><stop stop-color="#abc8c9"/><stop offset=".5" stop-color="white"/><stop offset=".65" stop-color="#bbd5d6"/><stop offset="1" stop-color="#609ca0"/></linearGradient>
+<linearGradient id="roof" x2=".2" y2="1"><stop stop-color="#518387"/><stop offset="1" stop-color="#f6fffb"/></linearGradient>
+<pattern id="glass" width="28" height="23" patternUnits="userSpaceOnUse"><rect width="26" height="21" fill="#589da0"/></pattern>
+<g id="pump"><rect width="23" height="104" fill="url(#metal)"/><rect x="-8" y="32" width="38" height="72" rx="5" fill="url(#teal)"/><rect x="-4" y="38" width="30" height="19" rx="2" fill="#114954"/><rect y="41" width="21" height="7" fill="#a8ede0"/><path d="M30 43q8 3 8 29t-7 10" fill="none" stroke="#135462" stroke-width="3"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h840v180H0z"/>
+<g fill="none" stroke="white"><path opacity=".6" stroke-width="22" d="M0 165Q390 -10 840 27"/><path stroke-width="2" d="M0 142Q390 -29 840 15"/></g>
+<path fill="#73b8be" opacity=".26" d="M0 143h125V99h25v22h12V80h21v33h14V96h10V64h21v51h18V91h22v42h13V79h43v72h360v-36h38V97h36V59h22v44h12V78h36v39h12v63H0z"/>
+<path d="M302 91L595 42 772 77 526 144z" fill="url(#roof)"/>
+<path d="M306 91L595 42 772 77" stroke="#74ffdf" stroke-width="6" fill="none"/>
+<path d="M302 89V68Q302 63 309 62L585 9Q594 7 599 9V42Z" fill="url(#teal)"/>
+<path d="M599 9L768 48Q774 49 774 56V78L599 42Z" fill="#00736f"/>
+<text transform="translate(429 65) skewY(-10)" fill="white" font-family="Arial,sans-serif" font-weight="bold" font-size="26">BunkOS</text>
+<g fill="#fffdea"><ellipse cx="421" cy="87" rx="12" ry="2.5"/><ellipse cx="546" cy="71" rx="14" ry="3"/><ellipse cx="671" cy="79" rx="12" ry="2.5"/></g>
+<path fill="url(#glass)" d="M625 128L746 101 840 116V180H625Z"/><path d="M624 125L746 98 840 113" stroke="#279991" stroke-width="9" fill="none"/>
+<use href="#pump" x="375" y="98"/><use href="#pump" x="568" y="84"/><use href="#pump" x="669" y="100"/>
+</svg>
