@@ -9,13 +9,14 @@ import {
 import { fuelPriceService } from "../services/fuelPriceService";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { useShell } from "@/components/layout/ShellContext";
-import { mockFuelTanks } from "@/mocks/tanks/tankMockData";
+import { useLiveReferences } from "@/lib/hooks/useLiveReferences";
 
 export function useFuelPrices() {
   const { user } = useAuth();
+  const { tanks, error: referenceError } = useLiveReferences({ tanks: true });
   const { currentStation } = useShell();
 
-  const stationId = currentStation?.id || user?.stationId || "stn-01";
+  const stationId = currentStation?.id || user?.stationId || "__unassigned__";
 
   const [prices, setPrices] = React.useState<FuelPrice[]>([]);
   const [revisions, setRevisions] = React.useState<FuelPriceRevision[]>([]);
@@ -27,7 +28,7 @@ export function useFuelPrices() {
   // Fuel grades actively configured on tanks at this station
   const stationFuelGrades = React.useMemo(() => {
     const map = new Map<string, FuelPrice["fuelType"]>();
-    mockFuelTanks
+    tanks
       .filter((t) => t.stationId === stationId && t.status === "Active")
       .forEach((t) => {
         if (!map.has(t.fuelType.id)) {
@@ -35,7 +36,7 @@ export function useFuelPrices() {
         }
       });
     return Array.from(map.values());
-  }, [stationId]);
+  }, [stationId, tanks]);
 
   const fetchData = React.useCallback(async () => {
     setLoading(true);
@@ -122,7 +123,7 @@ export function useFuelPrices() {
     setFuelTypeFilter,
     loading,
     isMutating,
-    error,
+    error: error || referenceError,
     fetchData,
     updateFuelPrices,
   };

@@ -5,8 +5,11 @@ import { meterReadingService } from "@/features/meter-readings/services/meterRea
 import { salesService } from "@/features/sales/services/salesService";
 import { fuelPriceService } from "@/features/fuel-prices/services/fuelPriceService";
 import { lubricantService } from "@/features/lubricants/services/lubricantService";
-import { mockFuelDispensers } from "@/mocks/dispensers/dispenserMockData";
-import { mockManagedUsers } from "@/mocks/users/userMockData";
+import { dispenserService } from "@/features/dispensers/services/dispenserService";
+import { userService } from "@/features/users/services/userService";
+import { useAuth } from "@/lib/auth/AuthContext";
+import type { FuelDispenser } from "@/types/dispenser";
+import type { ManagedUser } from "@/types/user";
 import { shiftService } from "@/features/shifts/services/shiftService";
 import { MeterReading } from "@/types/meter-reading";
 import { PaymentReconciliation } from "@/types/sales";
@@ -59,11 +62,12 @@ async function buildShiftRows(
   reconciliations: PaymentReconciliation[],
   allShifts: Shift[],
   prices: FuelPrice[],
-  lubricantEntries: LubricantSaleEntry[]
+  lubricantEntries: LubricantSaleEntry[],
+  dispensers: FuelDispenser[],
+  users: ManagedUser[]
 ): Promise<ShiftRow[]> {
   const shifts = allShifts.filter((s) => s.stationId === stationId);
-  const dispensers = mockFuelDispensers.filter((d) => d.stationId === stationId);
-  const userMap = Object.fromEntries(mockManagedUsers.map((u) => [u.id, u.name]));
+  const userMap = Object.fromEntries(users.map((u) => [u.id, u.name]));
 
   return shifts
     .filter((s) => s.status !== "Scheduled" && s.status !== "Cancelled")
@@ -157,6 +161,7 @@ async function buildShiftRows(
 }
 
 export function ShiftReconciliationView({ stationId = "stn-01" }: { stationId?: string }) {
+  const { user } = useAuth();
   const [rows, setRows] = React.useState<ShiftRow[]>([]);
   const [expandedShift, setExpandedShift] = React.useState<string | null>(null);
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
@@ -170,9 +175,11 @@ export function ShiftReconciliationView({ stationId = "stn-01" }: { stationId?: 
       shiftService.getShifts({ stationId }),
       fuelPriceService.getStationFuelPrices(stationId),
       lubricantService.getEntries({ stationId }).catch(() => [] as LubricantSaleEntry[]),
+      dispenserService.getDispensers(stationId),
+      user?.dealerId ? userService.getUsers(user.dealerId) : Promise.resolve([] as ManagedUser[]),
     ])
-      .then(([readings, reconciliations, shifts, prices, lubricantEntries]) =>
-        buildShiftRows(stationId, readings, reconciliations, shifts, prices, lubricantEntries).then((built) => {
+      .then(([readings, reconciliations, shifts, prices, lubricantEntries, dispensers, users]) =>
+        buildShiftRows(stationId, readings, reconciliations, shifts, prices, lubricantEntries, dispensers, users).then((built) => {
           if (!active) return;
           setRows(built);
           setExpandedShift((prev) => prev ?? built[0]?.shiftId ?? null);
@@ -189,7 +196,7 @@ export function ShiftReconciliationView({ stationId = "stn-01" }: { stationId?: 
     return () => {
       active = false;
     };
-  }, [stationId]);
+  }, [stationId, user?.dealerId]);
 
   const exceptions = rows.filter((r) => r.hasException).length;
 

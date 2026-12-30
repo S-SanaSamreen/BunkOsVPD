@@ -1,101 +1,41 @@
-import { useState, useEffect, useCallback } from "react";
-import { SystemNotification, NotificationFilter } from "@/types/notification";
-import { MockNotificationService } from "../services/notificationService";
-import { useAuth } from "@/lib/auth/AuthContext";
+import { useState } from "react";
+import { NotificationFilter } from "@/types/notification";
 import { useStations } from "@/features/stations/hooks/useStations";
 import { useShell } from "@/components/layout/ShellContext";
 
 export function useNotifications() {
-  const { user, role } = useAuth();
   const { stations } = useStations();
-  const { currentStation, markNotificationAsRead: shellMarkRead, markAllNotificationsAsRead: shellMarkAllRead } = useShell();
-  
+  const {
+    role, currentStation, notifications: feed, notificationsLoading, notificationError,
+    markNotificationAsRead, markAllNotificationsAsRead, refreshNotifications,
+  } = useShell();
   const isDealer = role === "DEALER_OWNER" || role === "SUPER_ADMIN";
-  const defaultStationId = isDealer ? (currentStation?.id || "ALL") : (user?.stationId || "");
-
+  const defaultStationId = isDealer ? currentStation?.id ?? "ALL" : "ALL";
+  const [previousStationId, setPreviousStationId] = useState(defaultStationId);
   const [filter, setFilter] = useState<NotificationFilter>({
-    stationId: defaultStationId,
-    status: "ALL",
-    severity: "ALL",
+    stationId: defaultStationId, status: "ALL", severity: "ALL",
   });
-
-  useEffect(() => {
-    if (role === "DEALER_OWNER") {
-      setFilter((prev) => ({
-        ...prev,
-        stationId: currentStation?.id || "ALL",
-      }));
-    }
-  }, [role, currentStation?.id]);
-
-  const [notifications, setNotifications] = useState<SystemNotification[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const loadData = useCallback(async () => {
-    if (!user) return;
-    
-    try {
-      setLoading(true);
-      setError(null);
-      
-      const stationFilterId = isDealer ? (filter.stationId === "ALL" ? undefined : filter.stationId) : user?.stationId;
-      
-      const data = await MockNotificationService.getNotifications({
-        ...filter,
-        stationId: stationFilterId
-      });
-      
-      // Also filter by role on the client for mock
-      const roleFiltered = data.filter(n => n.recipientRoles.includes(role || ""));
-      
-      setNotifications(roleFiltered);
-    } catch (err) {
-      setError("Failed to load notifications");
-    } finally {
-      setLoading(false);
-    }
-  }, [user, role, filter, isDealer]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
-
-  const handleFilter = (newFilter: Partial<NotificationFilter>) => {
-    setFilter(prev => ({ ...prev, ...newFilter }));
-  };
-
-  const markAsRead = async (id: string) => {
-    try {
-      await MockNotificationService.markAsRead(id);
-      shellMarkRead(id); // Sync topbar
-      setNotifications(prev => prev.map(n => n.id === id ? { ...n, status: "READ" } : n));
-    } catch (err) {
-      console.error("Failed to mark as read", err);
-    }
-  };
-
-  const markAllAsRead = async () => {
-    try {
-      const stationFilterId = isDealer ? (filter.stationId === "ALL" ? undefined : filter.stationId) : user?.stationId;
-      await MockNotificationService.markAllAsRead(stationFilterId || undefined);
-      shellMarkAllRead(); // Sync topbar
-      setNotifications(prev => prev.map(n => ({ ...n, status: "READ" })));
-    } catch (err) {
-      console.error("Failed to mark all as read", err);
-    }
-  };
-
+  if (previousStationId !== defaultStationId) {
+    setPreviousStationId(defaultStationId);
+    setFilter({ ...filter, stationId: defaultStationId });
+  }
+  const stationId = isDealer ? filter.stationId : undefined;
+  // The bell and the full list share one user-scoped feed and refresh together.
+  const notifications = feed.filter(row =>
+    (!stationId || stationId === "ALL" || row.stationId === stationId) &&
+    (!filter.status || filter.status === "ALL" || row.status === filter.status) &&
+    (!filter.severity || filter.severity === "ALL" || row.severity === filter.severity)
+  );
   return {
     filter,
-    handleFilter,
+    handleFilter: (next: Partial<NotificationFilter>) => setFilter(prev => ({ ...prev, ...next })),
     notifications,
-    loading,
-    error,
+    loading: notificationsLoading,
+    error: notificationError,
     stations,
     isDealer,
-    refresh: loadData,
-    markAsRead,
-    markAllAsRead
+    refresh: refreshNotifications,
+    markAsRead: markNotificationAsRead,
+    markAllAsRead: () => markAllNotificationsAsRead(stationId),
   };
 }

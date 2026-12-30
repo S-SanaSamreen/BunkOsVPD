@@ -1,9 +1,10 @@
+from cache import cached_read
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from auth_utils import get_current_user, require_roles
+from auth_utils import get_current_user, require_roles, get_authorized_station_ids, require_station_access
 from database import supabase
 
 router = APIRouter(prefix="/tanks", tags=["tanks"])
@@ -49,6 +50,7 @@ def _resolve_fuel_type(fuel_type_id: str) -> Dict[str, Any]:
 
 
 @router.get("/fuel-types")
+@cached_read(60)
 def get_available_fuel_types(_user: Dict[str, Any] = Depends(get_current_user)):
     rows = supabase.table("fuel_types").select("*").order("id").execute().data or []
     return [_serialize_fuel_type(r) for r in rows]
@@ -62,7 +64,14 @@ def get_tanks(
     status_filter: Optional[str] = Query(default=None, alias="status"),
     _user: Dict[str, Any] = Depends(get_current_user),
 ):
+    if stationId and stationId != "ALL":
+        require_station_access(stationId, _user)
+    allowed = get_authorized_station_ids(_user)
+    if allowed is not None and not allowed:
+        return []
     query = supabase.table("tanks").select("*")
+    if allowed is not None:
+        query = query.in_("station_id", sorted(allowed))
     if stationId and stationId != "ALL":
         query = query.eq("station_id", stationId)
     if status_filter and status_filter != "ALL":

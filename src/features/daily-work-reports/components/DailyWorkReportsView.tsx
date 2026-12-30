@@ -17,7 +17,6 @@ import {
   ReportPeriodType,
 } from "@/types/daily-work-reports";
 import {
-  compileWorkReport,
   formatDisplayDate,
   formatLocalDateISO,
   getInclusiveDayCount,
@@ -109,22 +108,9 @@ export function DailyWorkReportsView() {
     return getInclusiveDayCount(fromDate, toDate);
   }, [fromDate, toDate, dateError]);
 
-  const managerName =
-    user?.fullName && user.fullName !== "Guest User"
-      ? user.fullName
-      : undefined;
-
-  // Compile deterministic mock report whenever valid period or station changes
-  const compiledReport = React.useMemo<CompiledWorkReport | null>(() => {
-    if (dateError) return null;
-    return compileWorkReport({
-      station: currentStation,
-      reportType,
-      fromDate,
-      toDate,
-      managerName,
-    });
-  }, [currentStation, reportType, fromDate, toDate, dateError, managerName]);
+  // The legacy compiler generates sample figures. Keep it out of live reports
+  // until a database-backed report compiler is available.
+  const compiledReport = React.useMemo<CompiledWorkReport | null>(() => null, []);
 
   // Keep selectedDateFilter derived cleanly for the active reporting period
   const availableDates = React.useMemo(() => {
@@ -340,6 +326,12 @@ export function DailyWorkReportsView() {
       </div>
 
       {/* Period & PDF Generation Controls */}
+      <Alert>
+        <AlertTitle>Live reports unavailable</AlertTitle>
+        <AlertDescription>
+          Daily Work Reports still use generated sample figures. Preview and PDF generation are paused until live reporting is connected.
+        </AlertDescription>
+      </Alert>
       {isStationLoading ? (
         <ListSkeleton form rows={2} />
       ) : (
@@ -356,7 +348,7 @@ export function DailyWorkReportsView() {
           onMonthYearChange={handleMonthYearChange}
           onSnapPreset={handleSnapPreset}
           totalDays={totalDays}
-          dateError={dateError}
+          dateError={dateError || "Live report data is not connected yet."}
           onPreview={handlePreviewCurrent}
           onGeneratePdf={handleGeneratePdfReport}
           onDownloadPdf={handleDownloadCurrent}

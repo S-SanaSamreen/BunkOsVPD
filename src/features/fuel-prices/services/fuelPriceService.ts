@@ -1,5 +1,4 @@
 import { FuelPrice, FuelPriceRevision, FuelPriceUpdateFormData } from "@/types/fuel-price";
-import { MOCK_FUEL_TYPES } from "@/mocks/dispensers/dispenserMockData";
 import { apiFetch } from "@/lib/api/client";
 
 export interface IFuelPriceService {
@@ -50,15 +49,7 @@ async function api(path: string, options?: RequestInit) {
 class FastAPIFuelPriceService implements IFuelPriceService {
   async getStationFuelPrices(stationId: string): Promise<FuelPrice[]> {
     const data = await api(`/fuel-prices?stationId=${stationId}`);
-    if (data && data.length > 0) return data.map(toFuelPrice);
-    const now = new Date().toISOString();
-    return MOCK_FUEL_TYPES.slice(0, 3).map((ft, idx) => ({
-      id: `fp-${stationId}-${ft.id}`, stationId, fuelType: ft, unit: "Litres" as const,
-      currentPrice: idx === 0 ? 96.72 : idx === 1 ? 89.62 : 104.5,
-      previousPrice: idx === 0 ? 96.72 : idx === 1 ? 89.62 : 104.5,
-      priceChange: 0, effectiveFrom: now, updatedBy: "usr-mgr-01",
-      updatedByName: "Station Manager", updatedAt: now,
-    }));
+    return (data ?? []).map(toFuelPrice);
   }
 
   async getPriceRevisions(stationId: string, fuelTypeId?: string): Promise<FuelPriceRevision[]> {

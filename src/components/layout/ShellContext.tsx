@@ -4,12 +4,14 @@ import * as React from "react";
 import { UserRole, AppPlane } from "@/types/common";
 import { AuthUser } from "@/types/auth";
 import { FuelStationSummary } from "@/types/station";
-import { SystemNotification } from "@/types/notification";
 import { apiFetch } from "@/lib/api/client";
+import { notificationService } from "@/features/notifications/services/notificationService";
+import { SystemNotification } from "@/types/notification";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { stationService } from "@/features/stations/services/stationService";
 
 interface ShellContextType {
+  disabledFeatures: string[];
   role: UserRole;
   setRole: (role: UserRole) => void;
   plane: AppPlane;
@@ -25,9 +27,11 @@ interface ShellContextType {
   setMobileMenuOpen: (open: boolean) => void;
   notifications: SystemNotification[];
   unreadNotificationCount: number;
-  disabledFeatures: string[];
-  markAllNotificationsAsRead: () => void;
-  markNotificationAsRead: (id: string) => void;
+  notificationsLoading: boolean;
+  notificationError: string | null;
+  markAllNotificationsAsRead: (stationId?: string) => Promise<void>;
+  markNotificationAsRead: (id: string) => Promise<void>;
+  refreshNotifications: () => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -41,52 +45,42 @@ export function ShellProvider({
   children: React.ReactNode;
 }) {
   const auth = useAuth();
-  const [stations, setStations] = React.useState<FuelStationSummary[]>([]);
-  const [selectedStationId, setSelectedStationId] = React.useState<string | null>(() => {
-    if (typeof window === "undefined") return null;
-    try {
-      return sessionStorage.getItem(SELECTED_STATION_KEY);
-    } catch {
-      return null;
-    }
-  });
+  const [stationList, setStationList] = React.useState<{
+    userId: string; stations: FuelStationSummary[];
+  } | null>(null);
+  const [selectedStationId, setSelectedStationId] = React.useState<string | null>(null);
   const [isStationLoading, setIsStationLoading] = React.useState(false);
 
   const authUserId = auth.user?.id;
+  const stations = React.useMemo(
+    () => stationList && stationList.userId === authUserId ? stationList.stations : [],
+    [stationList, authUserId]
+  );
   const authPreferredStationId = auth.user?.stationId;
-  const hasLoadedStationsRef = React.useRef(false);
+
 
   React.useEffect(() => {
     if (!auth.isAuthenticated || !authUserId) return;
     let active = true;
 
-    async function loadStations() {
-      if (!hasLoadedStationsRef.current) {
-        setIsStationLoading(true);
-      }
+    async function loadStations(userId: string) {
+      setIsStationLoading(true);
       try {
         const fetched = await stationService.getStations();
         if (!active) return;
-        if (!fetched.length) {
-          hasLoadedStationsRef.current = true;
-          setStations([]);
-          setSelectedStationId(null);
-          return;
-        }
         const summaries: FuelStationSummary[] = fetched.map((s) => ({
           id: s.id,
           name: s.name,
           code: s.code,
           location: [s.city, s.state].filter(Boolean).join(", "),
           dealerId: s.dealerId,
-          dealerName: s.dealerName || "Vikramaditya Rao",
+          dealerName: s.dealerName || "",
           status: s.status,
           dispenserCount: s.dispenserCount ?? 0,
           nozzleCount: s.nozzleCount ?? 0,
           tankCount: s.tankCount ?? 0,
         }));
-        hasLoadedStationsRef.current = true;
-        setStations(summaries);
+        setStationList({ userId, stations: summaries });
         let savedId: string | null = null;
         try {
           savedId = sessionStorage.getItem(SELECTED_STATION_KEY);
@@ -99,66 +93,27 @@ export function ShellProvider({
           setSelectedStationId(authPreferredStationId);
         } else {
           setSelectedStationId((prev) =>
-            prev && summaries.some((s) => s.id === prev) ? prev : summaries[0].id
+            prev && summaries.some((s) => s.id === prev) ? prev : (summaries[0]?.id ?? null)
           );
         }
       } catch {
-        // Keep fallback stations if backend is temporarily unreachable
+        if (active) {
+          setStationList(null);
+          setSelectedStationId(null);
+        }
       } finally {
         if (active) setIsStationLoading(false);
       }
     }
 
-    loadStations();
+    void loadStations(authUserId);
     return () => {
       active = false;
     };
   }, [auth.isAuthenticated, authUserId, authPreferredStationId]);
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
-  const [notifications, setNotifications] = React.useState<SystemNotification[]>([]);
-  const [disabledFeatures, setDisabledFeatures] = React.useState<string[]>([]);
 
-  React.useEffect(() => {
-    if (!auth.isAuthenticated || !authUserId) {
-      setDisabledFeatures([]);
-      return;
-    }
-    let active = true;
-    apiFetch<{ disabledFeatures: string[] }>("/control/my-features")
-      .then((res) => {
-        if (active && Array.isArray(res?.disabledFeatures)) {
-          setDisabledFeatures(res.disabledFeatures);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [auth.isAuthenticated, authUserId]);
-
-  React.useEffect(() => {
-    if (!auth.isAuthenticated || !authUserId) {
-      setNotifications([]);
-      return;
-    }
-    let active = true;
-    const loadNotifications = async () => {
-      try {
-        const qs = selectedStationId ? `?stationId=${encodeURIComponent(selectedStationId)}` : "";
-        const data = await apiFetch<SystemNotification[]>(`/notifications${qs}`);
-        if (active) setNotifications(data);
-      } catch {
-        // Keep current notifications on transient error
-      }
-    };
-    loadNotifications();
-    const timer = setInterval(loadNotifications, 30_000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, [auth.isAuthenticated, authUserId, selectedStationId]);
 
   const currentStation = React.useMemo(() => {
     if (!selectedStationId) return null;
@@ -218,18 +173,93 @@ export function ShellProvider({
     }, 150);
   }, []);
 
-  const markAllNotificationsAsRead = React.useCallback(() => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, status: "READ" })));
-    const qs = selectedStationId ? `?stationId=${encodeURIComponent(selectedStationId)}` : "";
-    apiFetch(`/notifications/read-all${qs}`, { method: "PATCH" }).catch(() => {});
-  }, [selectedStationId]);
+  const [disabledFeatures, setDisabledFeatures] = React.useState<string[]>([]);
 
-  const markNotificationAsRead = React.useCallback((id: string) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, status: "READ" } : n))
+  React.useEffect(() => {
+    if (!auth.isAuthenticated || !authUserId) {
+      setDisabledFeatures([]);
+      return;
+    }
+    let active = true;
+    apiFetch<{ disabledFeatures: string[] }>("/control/my-features")
+      .then((res) => {
+        if (active && Array.isArray(res?.disabledFeatures)) {
+          setDisabledFeatures(res.disabledFeatures);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [auth.isAuthenticated, authUserId]);
+
+  const stationScoped = auth.role === "STATION_MANAGER" || auth.role === "PUMP_OPERATOR";
+  const stationId = stationScoped ? currentStation?.id : undefined;
+  const scope = auth.isAuthenticated && authUserId && (!stationScoped || stationId)
+    ? JSON.stringify([authUserId, auth.role, stationId]) : null;
+  const [feed, setFeed] = React.useState<{
+    scope: string;
+    rows: SystemNotification[];
+    error: string | null;
+  } | null>(null);
+  const requestId = React.useRef<symbol | null>(null);
+  const notifications = React.useMemo(
+    () => feed && feed.scope === scope ? feed.rows : [], [feed, scope]
+  );
+  const notificationsLoading = Boolean(scope && feed?.scope !== scope);
+  const notificationError = feed?.scope === scope ? feed?.error ?? null : null;
+
+  const refreshNotifications = React.useCallback(async () => {
+    if (!scope) return;
+    const request = Symbol();
+    requestId.current = request;
+    await notificationService.getNotifications({ stationId }).then(
+      rows => {
+        if (request === requestId.current) setFeed({ scope, rows, error: null });
+      },
+      () => {
+        if (request === requestId.current) {
+          setFeed({ scope, rows: [], error: "Failed to load notifications" });
+        }
+      }
     );
-    apiFetch(`/notifications/${encodeURIComponent(id)}/read`, { method: "PATCH" }).catch(() => {});
-  }, []);
+  }, [scope, stationId]);
+
+  React.useEffect(() => {
+    if (!scope) return;
+    void refreshNotifications();
+    const timer = window.setInterval(refreshNotifications, 30000);
+    window.addEventListener("focus", refreshNotifications);
+    return () => {
+      requestId.current = null;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshNotifications);
+    };
+  }, [scope, refreshNotifications]);
+
+  const markAllNotificationsAsRead = React.useCallback(async (filterStation?: string) => {
+    if (!scope) return;
+    const request = Symbol();
+    requestId.current = request;
+    try {
+      await notificationService.markAllAsRead(stationId ?? filterStation);
+      if (request === requestId.current) await refreshNotifications();
+    } catch {
+      if (request === requestId.current) setFeed(prev => prev && ({ ...prev, error: "Could not mark notifications as read." }));
+    }
+  }, [scope, stationId, refreshNotifications]);
+
+  const markNotificationAsRead = React.useCallback(async (id: string) => {
+    if (!scope) return;
+    const request = Symbol();
+    requestId.current = request;
+    try {
+      await notificationService.markAsRead(id);
+      if (request === requestId.current) await refreshNotifications();
+    } catch {
+      if (request === requestId.current) setFeed(prev => prev && ({ ...prev, error: "Could not mark the notification as read." }));
+    }
+  }, [scope, refreshNotifications]);
 
   const unreadNotificationCount = React.useMemo(() => {
     return notifications.filter((n) => n.status === "UNREAD").length;
@@ -251,10 +281,13 @@ export function ShellProvider({
       mobileMenuOpen,
       setMobileMenuOpen,
       notifications,
-      unreadNotificationCount,
       disabledFeatures,
+      notificationsLoading,
+      notificationError,
+      unreadNotificationCount,
       markAllNotificationsAsRead,
       markNotificationAsRead,
+      refreshNotifications,
       logout,
     }),
     [
@@ -271,10 +304,13 @@ export function ShellProvider({
       toggleSidebar,
       mobileMenuOpen,
       notifications,
-      unreadNotificationCount,
       disabledFeatures,
+      notificationsLoading,
+      notificationError,
+      unreadNotificationCount,
       markAllNotificationsAsRead,
       markNotificationAsRead,
+      refreshNotifications,
     ]
   );
 

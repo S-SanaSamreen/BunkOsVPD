@@ -4,7 +4,6 @@ import * as React from "react";
 import {
   Bell,
   AlertTriangle,
-  CheckCircle2,
   Info,
   XOctagon,
   CheckCheck,
@@ -24,6 +23,8 @@ import { cn } from "@/lib/utils";
 export function NotificationBell({ className }: { className?: string }) {
   const {
     notifications,
+    notificationError,
+    notificationsLoading,
     unreadNotificationCount,
     markAllNotificationsAsRead,
     markNotificationAsRead,
@@ -63,14 +64,14 @@ export function NotificationBell({ className }: { className?: string }) {
               </Badge>
             ) : (
               <Badge variant="neutral" size="sm">
-                All Read
+                {notificationError ? "Unavailable" : notificationsLoading ? "Loading" : "All Read"}
               </Badge>
             )}
           </div>
 
           {unreadNotificationCount > 0 && (
             <button
-              onClick={markAllNotificationsAsRead}
+              onClick={() => void markAllNotificationsAsRead()}
               className="text-xs text-primary hover:underline font-medium cursor-pointer flex items-center gap-1"
             >
               <CheckCheck className="h-3 w-3" /> Mark all read
@@ -80,14 +81,18 @@ export function NotificationBell({ className }: { className?: string }) {
 
         {/* List / Empty State */}
         <div className="max-h-80 overflow-y-auto divide-y divide-border/60">
-          {notifications.length === 0 ? (
+          {notificationError || notificationsLoading ? (
+            <p className="p-4 text-center text-sm" role="status">
+              {notificationError || "Loading notifications..."}
+            </p>
+          ) : notifications.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-10 px-4 text-center">
               <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center text-muted-foreground mb-2">
                 <BellOff className="h-5 w-5" />
               </div>
               <p className="text-xs font-semibold text-foreground">No notifications</p>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Operational alerts and telemetry notices will appear here.
+                New alerts will appear here.
               </p>
             </div>
           ) : (

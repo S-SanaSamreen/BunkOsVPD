@@ -1,3 +1,4 @@
+from cache import cached_read
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
@@ -143,6 +144,7 @@ def _serialize_platform_audit(row: Dict[str, Any], org_names: Dict[str, str]) ->
 
 
 @router.get("/overview")
+@cached_read(15)
 def get_dashboard_overview(
     _user: Dict[str, Any] = Depends(require_roles("SUPER_ADMIN", "SUPPORT_AGENT", "COMPLIANCE_AUDITOR")),
 ):
@@ -477,12 +479,14 @@ def set_platform_user_status(
 
 
 @router.get("/plans")
+@cached_read(15)
 def get_plans(_user: Dict[str, Any] = Depends(require_roles("SUPER_ADMIN", "SUPPORT_AGENT", "COMPLIANCE_AUDITOR"))):
     rows = supabase.table("subscription_plans").select("*").order("price_per_month").execute().data or []
     return [_serialize_plan(r) for r in rows]
 
 
 @router.get("/subscriptions")
+@cached_read(15)
 def get_subscriptions(_user: Dict[str, Any] = Depends(require_roles("SUPER_ADMIN", "SUPPORT_AGENT", "COMPLIANCE_AUDITOR"))):
     rows = supabase.table("organization_subscriptions").select("*").execute().data or []
     st_rows = supabase.table("stations").select("dealer_id").execute().data or []
@@ -579,6 +583,7 @@ def get_my_features(current_user: Dict[str, Any] = Depends(get_current_user)):
 
 
 @router.get("/features")
+@cached_read(15)
 def get_features(_user: Dict[str, Any] = Depends(require_roles("SUPER_ADMIN", "SUPPORT_AGENT", "COMPLIANCE_AUDITOR"))):
     rows = supabase.table("platform_features").select("*").order("category").execute().data or []
     return [_serialize_feature(r) for r in rows]

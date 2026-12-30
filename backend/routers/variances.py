@@ -1,3 +1,4 @@
+from cache import cached_read
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -57,6 +58,7 @@ def get_variances(
 
 
 @router.get("/metrics")
+@cached_read(5)
 def get_metrics(
     stationId: str = Query(...),
     _user: Dict[str, Any] = Depends(get_current_user),

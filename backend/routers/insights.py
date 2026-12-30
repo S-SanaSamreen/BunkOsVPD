@@ -5,7 +5,9 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from auth_utils import get_current_user, require_roles, require_station_access
-from cache import cache_get, cache_set
+from cache import cached_read
+from manager_stock import IST, station_stock
+from routers.notifications import visible_notifications
 from database import supabase
 from routers.inventory import ensure_station_inventory_initialized
 
@@ -54,6 +56,7 @@ def _matches_fuel_type(fuel_type_obj: Any, fuel_type: Optional[str]) -> bool:
 
 
 @router.get("/daily-operations/summary")
+@cached_read(5)
 def get_daily_operations_summary(
     stationId: str = Query(...),
     date: str = Query(...),
@@ -84,6 +87,7 @@ def get_daily_operations_summary(
 
 
 @router.get("/daily-operations/tasks")
+@cached_read(5)
 def get_operational_tasks(
     stationId: str = Query(...),
     date: str = Query(...),
@@ -161,6 +165,7 @@ def get_operational_tasks(
 
 
 @router.get("/daily-operations/activity")
+@cached_read(5)
 def get_operational_activity(
     stationId: str = Query(...),
     date: str = Query(...),
@@ -193,6 +198,7 @@ def get_operational_activity(
 
 
 @router.get("/reports")
+@cached_read(15)
 def get_report(
     category: str = Query(...),
     stationId: Optional[str] = Query(default=None),
@@ -523,15 +529,12 @@ def get_report(
 
 
 @router.get("/analytics")
+@cached_read(15)
 def get_analytics_dashboard(
     stationId: Optional[str] = Query(default=None),
     _user: Dict[str, Any] = Depends(get_current_user),
 ):
     sid = stationId if stationId and stationId != "ALL" else None
-    cache_key = f"insights:analytics:{sid or 'ALL'}"
-    cached = cache_get(cache_key)
-    if cached is not None:
-        return cached
     ensure_station_inventory_initialized(sid)
 
     inv_q = supabase.table("fuel_inventory").select("*")
@@ -624,15 +627,12 @@ def get_analytics_dashboard(
 
 
 @router.get("/dashboard/dealer")
+@cached_read(5)
 def get_dealer_dashboard(
     stationId: Optional[str] = Query(default=None),
     _user: Dict[str, Any] = Depends(get_current_user),
 ):
     sid = stationId if stationId and stationId != "ALL" else None
-    cache_key = f"insights:dashboard:dealer:{sid or 'ALL'}"
-    cached = cache_get(cache_key)
-    if cached is not None:
-        return cached
     ensure_station_inventory_initialized(sid)
 
     stations = supabase.table("stations").select("*").execute().data or []
@@ -707,7 +707,7 @@ def get_dealer_dashboard(
         for i in invs[:8]
     ]
 
-    notifs_rows = supabase.table("notifications").select("*").order("created_at", desc=True).limit(5).execute().data or []
+    notifs_rows = visible_notifications(_user, sid, limit=5)
     audits_rows = supabase.table("audit_logs").select("*").order("performed_at", desc=True).limit(6).execute().data or []
 
     today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -806,7 +806,7 @@ def get_dealer_dashboard(
 
     sales_trend = [{"label": st["code"], "value": st["todayRevenue"]} for st in station_perfs]
 
-    result = {
+    return {
         "stationId": stationId or "ALL",
         "dateRange": "Today",
         "metrics": {
@@ -856,43 +856,75 @@ def get_dealer_dashboard(
             }
             for a in audits_rows
         ],
-        "lastRefreshedAt": datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%I:%M %p"),
+        "lastRefreshedAt": datetime.now(IST).strftime("%I:%M %p"),
     }
-    cache_set(cache_key, result, ttl_seconds=30)
-    return result
 
 
 @router.get("/dashboard/manager")
 def get_manager_dashboard(
-    stationId: str = Query(default="stn-01"),
+    stationId: str = Query(..., min_length=1),
     _user: Dict[str, Any] = Depends(require_roles("STATION_MANAGER", "DEALER_OWNER", "SUPER_ADMIN")),
 ):
     require_station_access(stationId, _user)
-    cache_key = f"insights:dashboard:manager:{stationId}"
-    cached = cache_get(cache_key)
-    if cached is not None:
-        return cached
-    ensure_station_inventory_initialized(stationId)
+    return _manager_dashboard(stationId, _user)
+
+
+def _manager_dashboard(stationId, _user):
     st_rows = supabase.table("stations").select("*").eq("id", stationId).limit(1).execute().data or []
-    st_name = st_rows[0]["name"] if st_rows else "Highway Super Fuels"
-    nozzle_count = int(st_rows[0].get("nozzle_count") or 0) if st_rows else 0
+    if not st_rows:
+        raise HTTPException(status_code=404, detail="Station not found")
+    st_name = st_rows[0]["name"]
+    now = datetime.now(IST)
+    today_str = now.date().isoformat()
 
-    shifts = supabase.table("shifts").select("*").eq("station_id", stationId).order("shift_date", desc=True).execute().data or []
-    active_shift = next((s for s in shifts if s.get("status") == "Open"), shifts[0] if shifts else None)
-    recons = supabase.table("payment_reconciliations").select("*").eq("station_id", stationId).execute().data or []
-    disps = supabase.table("fuel_dispensing_records").select("*").eq("station_id", stationId).execute().data or []
-    lubs = supabase.table("lubricant_sales").select("id, shift_id, sold_qty, total_amount, status, sale_date, product_name").eq("station_id", stationId).execute().data or []
-    invs = supabase.table("fuel_inventory").select("*").eq("station_id", stationId).execute().data or []
-    dips = supabase.table("dip_readings").select("tank_id, dip_level_cm, water_level_mm, measured_volume_litres, variance_litres").eq("station_id", stationId).order("recorded_at", desc=True).execute().data or []
-    meters = supabase.table("meter_readings").select("shift_id, nozzle_id, recorded_by, reading_type, reading_value, recorded_at, status").eq("station_id", stationId).execute().data or []
-    notifs = supabase.table("notifications").select("*").eq("station_id", stationId).order("created_at", desc=True).limit(5).execute().data or []
-    audits = supabase.table("audit_logs").select("*").eq("station_id", stationId).order("performed_at", desc=True).limit(6).execute().data or []
-    tanks_rows = supabase.table("tanks").select("id, name").eq("station_id", stationId).execute().data or []
-    tank_names = {t["id"]: t["name"] for t in tanks_rows}
+    # Read every page. Supabase caps individual responses, even for a single station.
+    def rows(table, columns="*", *, shift_ids=None, conditions=None):
+        if shift_ids is not None and not shift_ids:
+            return []
+        result = []
+        while True:
+            # PostgREST appends offsets when the same builder is reused.
+            query = supabase.table(table).select(columns).eq("station_id", stationId).order("id")
+            if shift_ids is not None:
+                query = query.in_("shift_id", sorted(shift_ids))
+            if conditions:
+                query = query.or_(conditions)
+            batch = query.range(len(result), len(result) + 499).execute().data or []
+            result.extend(batch)
+            if len(batch) < 500:
+                return result
 
-    today_str = datetime.now().strftime("%Y-%m-%d")
+    # Exclude the example transactions installed by backend/schema.sql.
+    sample_shifts = {"sh-01", "sh-02"}
+    shifts = [r for r in rows("shifts", conditions=f"shift_date.eq.{today_str},status.eq.Open") if r["id"] not in sample_shifts]
+    shifts.sort(key=lambda s: (s["shift_date"], s.get("start_time") or ""), reverse=True)
+    active_shift = next((s for s in shifts if s.get("status") == "Open"), None)
     today_shift_ids = {s["id"] for s in shifts if s.get("shift_date") == today_str}
     shift_by_id = {s["id"]: s for s in shifts}
+    scope_recons = [r for r in rows("payment_reconciliations", shift_ids=today_shift_ids)
+              if r["id"] != "pr-01" and r.get("shift_id") not in sample_shifts
+              and r.get("status") in {"Submitted", "Under Reconciliation", "Reconciled"}]
+    disps = rows("fuel_dispensing_records", "id,shift_id,nozzle_id,dispensed_quantity,status", shift_ids=today_shift_ids)
+    scope_lubs = [r for r in rows("lubricant_sales", "id,shift_id,total_amount,status,sale_date",
+                                  conditions=f"sale_date.eq.{today_str}")
+            if not r["id"].startswith("lub-sale-seed-") and r.get("shift_id") not in sample_shifts
+            and r.get("status") in {"Submitted", "Verified"}]
+    meter_shifts = today_shift_ids | ({active_shift["id"]} if active_shift else set())
+    meters = [r for r in rows("meter_readings", shift_ids=meter_shifts)
+              if r.get("reading_value") is not None and r.get("status") not in {"Returned", "Rejected", "Draft"}]
+    notifs = [n for n in visible_notifications(_user, stationId, limit=5) if n.get("status") == "UNREAD"]
+    audits = (supabase.table("audit_logs").select("*").eq("station_id", stationId)
+              .order("performed_at", desc=True).limit(6).execute().data or [])
+    tank_rows = rows("tanks")
+    dips = rows("dip_readings", "id,tank_id,reading_date,reading_type,recorded_at,fuel_type,"
+                "measured_volume_litres,water_level_mm,dip_level_cm") if tank_rows else []
+    movements = rows("inventory_movements", "id,tank_id,fuel_type,quantity,unit,recorded_at,"
+                     "status,movement_type,reference_type,reference_id") if dips else []
+    tanks, current_tank_stock = station_stock(tank_rows, dips, movements, now)
+    has_stock = any(t["currentVolumeLitres"] is not None for t in tanks)
+    stock_label = "Incomplete" if has_stock else "Not recorded"
+    if current_tank_stock is not None:
+        stock_label = f"{current_tank_stock:,.2f} L"
 
     # Group real meter readings by (shift_id, nozzle_id) -> dispensed volume
     meter_pairs: Dict[tuple, Dict[str, Any]] = {}
@@ -904,29 +936,21 @@ def get_manager_dashboard(
         bucket = meter_pairs.setdefault((sid_m, nid_m), {})
         rt = str(m.get("reading_type") or "").upper()
         if rt in {"OPENING", "CLOSING"}:
-            bucket[rt] = float(m.get("reading_value") or 0)
-            if m.get("recorded_at"):
-                bucket["recorded_at"] = m.get("recorded_at")
+            bucket[rt] = float(m["reading_value"])
+            if rt == "CLOSING":
+                bucket["testing"] = float(m.get("pump_testing_litres") or 0)
 
-    meter_disp_by_shift: Dict[str, float] = {}
-    for (sid_m, _nid_m), vals in meter_pairs.items():
-        if "OPENING" in vals and "CLOSING" in vals and vals["CLOSING"] >= vals["OPENING"]:
-            meter_disp_by_shift[sid_m] = meter_disp_by_shift.get(sid_m, 0.0) + (vals["CLOSING"] - vals["OPENING"])
-
-    disp_by_shift: Dict[str, float] = {}
+    # A nozzle may have both a dispensing record and meter readings.
+    # Use the measured difference once, excluding pump tests.
+    nozzle_volumes = {}
     for d in disps:
-        sid_d = d.get("shift_id") or ""
-        disp_by_shift[sid_d] = disp_by_shift.get(sid_d, 0.0) + float(d.get("dispensed_quantity") or 0)
+        if d.get("dispensed_quantity") is not None and d.get("status") not in {"Draft", "Returned", "Rejected"}:
+            nozzle_volumes[d["shift_id"], d["nozzle_id"]] = float(d["dispensed_quantity"])
+    for pair, vals in meter_pairs.items():
+        if "OPENING" in vals and "CLOSING" in vals and vals["CLOSING"] >= vals["OPENING"]:
+            nozzle_volumes[pair] = max(0, vals["CLOSING"] - vals["OPENING"] - vals["testing"])
 
-    def _is_today_recon(r: Dict[str, Any]) -> bool:
-        return (r.get("shift_id") in today_shift_ids) or (str(r.get("created_at") or "")[:10] == today_str)
-
-    today_recons = [r for r in recons if _is_today_recon(r)]
-    scope_recons = today_recons if today_recons else recons
-    today_lubs = [l for l in lubs if l.get("sale_date") == today_str or l.get("shift_id") in today_shift_ids]
-    scope_lubs = today_lubs if today_lubs else lubs
-
-    total_sales = sum(float(r.get("recorded_amount") or 0) for r in scope_recons)
+    total_sales = sum(float(r["recorded_amount"]) for r in scope_recons)
     reconciled_sales = sum(float(r.get("recorded_amount") or 0) for r in scope_recons if r.get("status") == "Reconciled")
     pending_recon_count = sum(1 for r in scope_recons if r.get("status") in {"Submitted", "Under Reconciliation"})
     lub_recon_shift_ids = {
@@ -934,7 +958,7 @@ def get_manager_dashboard(
         for r in scope_recons
         if r.get("shift_id") and (
             str(r.get("id") or "").startswith("pr-lub-")
-            or "LUBRICANTS" in (r.get("sales_record_ids") or [])
+            or "FUEL" not in (r.get("sales_record_ids") or [])
         )
     }
     lub_sales_total = round(sum(float(l.get("total_amount") or 0) for l in scope_lubs), 2)
@@ -963,61 +987,31 @@ def get_manager_dashboard(
                 digital_payments_amt += amt
             elif m == "OTHER":
                 other_payments_amt += amt
-    if cash_collected_amt == 0 and digital_payments_amt == 0 and total_sales > 0:
-        cash_collected_amt = total_sales
     recon_variance = round(sum(float(r.get("variance") or 0) for r in scope_recons), 2)
 
-    # Real fuel dispensed for today's shifts (meters + dispensing records without double counting)
-    today_disp = sum(
-        max(meter_disp_by_shift.get(sid_s, 0.0), disp_by_shift.get(sid_s, 0.0))
-        for sid_s in today_shift_ids
-    )
-    if today_disp == 0:
-        all_sids = set(meter_disp_by_shift.keys()) | set(disp_by_shift.keys())
-        today_disp = sum(max(meter_disp_by_shift.get(sid_s, 0.0), disp_by_shift.get(sid_s, 0.0)) for sid_s in all_sids)
-    total_disp = round(today_disp, 2)
+    volumes = {}
+    for (sid, _), qty in nozzle_volumes.items():
+        if sid in today_shift_ids:
+            volumes[sid] = volumes.get(sid, 0) + qty
+    total_disp = round(sum(volumes.values()), 2)
+    hourly_buckets = {}
+    for sid, qty in volumes.items():
+        start = shift_by_id[sid].get("start_time")
+        if start:
+            hourly_buckets[start] = hourly_buckets.get(start, 0) + qty
 
-    latest_dip_by_tank: Dict[str, Dict[str, Any]] = {}
-    for dp in dips:
-        if dp["tank_id"] not in latest_dip_by_tank:
-            latest_dip_by_tank[dp["tank_id"]] = dp
-    net_dip_var = sum(float(dp.get("variance_litres") or 0) for dp in latest_dip_by_tank.values())
-    current_tank_stock = sum(
-        float(latest_dip_by_tank[i["tank_id"]].get("measured_volume_litres"))
-        if i["tank_id"] in latest_dip_by_tank and latest_dip_by_tank[i["tank_id"]].get("measured_volume_litres") is not None
-        else float(i.get("closing_stock") or i.get("opening_stock") or 0)
-        for i in invs
-    )
-
-    # Real hourly dispense trend bucketed from actual shift start times & dispensing records
-    hourly_buckets = {"06:00": 0.0, "10:00": 0.0, "14:00": 0.0, "18:00": 0.0}
-    target_shift_pool = today_shift_ids if today_shift_ids else (set(meter_disp_by_shift.keys()) | set(disp_by_shift.keys()))
-    for sid_s in target_shift_pool:
-        vol_s = max(meter_disp_by_shift.get(sid_s, 0.0), disp_by_shift.get(sid_s, 0.0))
-        if vol_s <= 0:
-            continue
-        st_time = str((shift_by_id.get(sid_s) or {}).get("start_time") or "06:00")
-        hr = int(st_time.split(":")[0]) if ":" in st_time and st_time.split(":")[0].isdigit() else 6
-        if hr < 10:
-            hourly_buckets["06:00"] += vol_s
-        elif hr < 14:
-            hourly_buckets["10:00"] += vol_s
-        elif hr < 18:
-            hourly_buckets["14:00"] += vol_s
-        else:
-            hourly_buckets["18:00"] += vol_s
-
-    all_users = supabase.table("users").select("id, full_name, role, station_ids, assigned_stations, status").execute().data or []
+    shift_attendants = set(active_shift.get("attendant_ids") or []) if active_shift else set()
+    user_ids = shift_attendants | {r["recorded_by"] for r in scope_recons if r.get("recorded_by")}
+    all_users = (supabase.table("users").select("id, full_name, role, status")
+                 .in_("id", list(user_ids)).execute().data or []) if user_ids else []
     user_name_by_id = {u["id"]: (u.get("full_name") or u["id"]) for u in all_users}
     roster = []
-    shift_attendants = set((active_shift.get("attendant_ids") or []) if active_shift else [])
     for u in all_users:
-        sids = u.get("station_ids") or u.get("assigned_stations") or []
-        if u.get("role") == "PUMP_OPERATOR" and (stationId in sids or u["id"] in shift_attendants):
+        if u.get("role") == "PUMP_OPERATOR" and u["id"] in shift_attendants:
             uid = u["id"]
-            has_open = any(m.get("recorded_by") == uid and m.get("reading_type") == "OPENING" for m in meters)
-            has_close = any(m.get("recorded_by") == uid and m.get("reading_type") == "CLOSING" for m in meters)
-            op_recons = [r for r in scope_recons if r.get("recorded_by") == uid]
+            has_open = any(m.get("shift_id") == active_shift["id"] and m.get("recorded_by") == uid and m.get("reading_type") == "OPENING" for m in meters)
+            has_close = any(m.get("shift_id") == active_shift["id"] and m.get("recorded_by") == uid and m.get("reading_type") == "CLOSING" for m in meters)
+            op_recons = [r for r in scope_recons if r.get("recorded_by") == uid and r.get("shift_id") == active_shift["id"]]
             op_total = sum(float(r.get("recorded_amount") or 0) for r in op_recons)
             op_cash_m = 0.0
             op_upi_m = 0.0
@@ -1039,8 +1033,8 @@ def get_manager_dashboard(
                 {
                     "operatorId": uid,
                     "operatorName": u.get("full_name") or uid,
-                    "bay": "Bay A (Dispenser 01)",
-                    "nozzles": f"{nozzle_count} Nozzles",
+                    "bay": "",
+                    "nozzles": "",
                     "openingSubmitted": has_open,
                     "closingSubmitted": has_close,
                     "cashCollected": round(op_total, 2),
@@ -1048,7 +1042,7 @@ def get_manager_dashboard(
                     "upiAmount": round(op_upi_m, 2),
                     "cardAmount": round(op_card_m, 2),
                     "otherAmount": round(op_other_m, 2),
-                    "status": u.get("status") or "Active",
+                    "status": u.get("status"),
                 }
             )
 
@@ -1068,11 +1062,11 @@ def get_manager_dashboard(
             {
                 "id": r["id"],
                 "shiftId": r.get("shift_id") or "",
-                "shiftCode": sh_info.get("shift_code") or r.get("shift_id") or "Shift",
+                "shiftCode": sh_info.get("shift_code") or r.get("shift_id"),
                 "saleDate": sh_info.get("shift_date") or str(r.get("created_at") or "")[:10],
                 "scope": "Lubricants" if is_lub else ("Fuel" if is_fuel else "Shift"),
                 "attendantId": rec_by,
-                "attendantName": user_name_by_id.get(rec_by, rec_by or "Attendant"),
+                "attendantName": user_name_by_id.get(rec_by, rec_by),
                 "cashAmount": round(pb_map["CASH"], 2),
                 "upiAmount": round(pb_map["UPI"], 2),
                 "cardAmount": round(pb_map["CARD"], 2),
@@ -1080,7 +1074,7 @@ def get_manager_dashboard(
                 "expectedAmount": round(float(r.get("expected_amount") or 0), 2),
                 "recordedAmount": round(float(r.get("recorded_amount") or 0), 2),
                 "variance": round(float(r.get("variance") or 0), 2),
-                "status": r.get("status") or "Draft",
+                "status": r.get("status"),
                 "notes": r.get("notes"),
             }
         )
@@ -1091,10 +1085,10 @@ def get_manager_dashboard(
             "title": n["title"],
             "description": n["message"],
             "severity": "critical" if n.get("severity") == "CRITICAL" else ("warning" if n.get("severity") == "WARNING" else "info"),
-            "category": "compliance" if "DOCUMENT" in (n.get("type") or "") else ("reconciliation" if "SHIFT" in (n.get("type") or "") else "inventory"),
-            "timestamp": n.get("created_at") or datetime.now(timezone.utc).isoformat(),
+            "category": "compliance" if "DOCUMENT" in (n.get("type") or "") else ("reconciliation" if n.get("type") == "PAYMENT_SUBMITTED" or "SHIFT" in (n.get("type") or "") else "inventory"),
+            "timestamp": n.get("created_at"),
             "actionLabel": "Inspect",
-            "actionHref": n.get("action_url") or "/manager/operations",
+            "actionHref": n.get("action_url"),
             "stationId": n.get("station_id"),
         }
         for n in notifs
@@ -1105,25 +1099,25 @@ def get_manager_dashboard(
             "id": a["id"],
             "title": f"{(a.get('entity_type') or 'SYSTEM').replace('_', ' ').title()} {a.get('action', '').title()}",
             "description": a["description"],
-            "timestamp": a.get("performed_at") or datetime.now(timezone.utc).isoformat(),
-            "actorName": a.get("performed_by") or "Manager",
+            "timestamp": a.get("performed_at"),
+            "actorName": a.get("performed_by"),
             "type": "delivery" if a.get("entity_type") == "FUEL_RECEIPT" else ("shift_close" if a.get("entity_type") == "SHIFT" else "audit"),
-            "status": "Active",
         }
-        for a in audits
+        for a in audits if not a["id"].startswith("aud-seed-")
     ]
 
-    result = {
+    return {
         "stationId": stationId,
         "stationName": st_name,
+        "collectionMethods": sorted({str(item["method"]).upper() for r in scope_recons
+                                     for item in r.get("payment_breakdown") or []
+                                     if item.get("method") and item.get("amount") is not None}),
         "activeShift": {
-            "id": active_shift["id"] if active_shift else "sh-none",
-            "shiftCode": active_shift.get("shift_code", "Shift A") if active_shift else "Shift A",
-            "startTime": active_shift.get("start_time", "06:00") if active_shift else "06:00",
-            "endTime": active_shift.get("end_time", "14:00") if active_shift else "14:00",
-            "managerName": "Station Manager",
+            "id": active_shift["id"] if active_shift else None,
+            "shiftCode": active_shift.get("shift_code") if active_shift else None,
+            "startTime": active_shift.get("start_time") if active_shift else None,
+            "endTime": active_shift.get("end_time") if active_shift else None,
             "attendantCount": len(roster),
-            "activeNozzlesCount": nozzle_count,
             "totalFuelDispensedLitres": total_disp,
             "grossSalesAmount": effective_today_sales,
             "cashCollectedAmount": round(cash_collected_amt, 2),
@@ -1139,12 +1133,12 @@ def get_manager_dashboard(
             "todaySales": {
                 "id": "mgr-sales",
                 "title": "Today's Sales",
-                "value": _fmt_inr(effective_today_sales),
-                "rawNumericValue": effective_today_sales,
+                "value": f"\u20b9{effective_today_sales:,.2f}" if scope_recons or scope_lubs else "Not recorded",
+                "rawNumericValue": effective_today_sales if scope_recons or scope_lubs else None,
                 **({"secondaryValue": f"Incl. {_fmt_inr(lub_sales_total)} lubs"} if lub_sales_total > 0 else {}),
             },
-            "fuelDispensed": {"id": "mgr-disp", "title": "Fuel Dispensed", "value": f"{total_disp:,.0f} L", "rawNumericValue": total_disp},
-            "openingDipStock": {"id": "mgr-stock", "title": "Tank Stock", "value": f"{current_tank_stock:,.0f} L", "rawNumericValue": current_tank_stock},
+            "fuelDispensed": {"id": "mgr-disp", "title": "Fuel Dispensed", "value": f"{total_disp:,.2f} L" if volumes else "Not recorded", "rawNumericValue": total_disp if volumes else None},
+            "openingDipStock": {"id": "mgr-stock", "title": "Tank Stock", "value": stock_label, "rawNumericValue": current_tank_stock},
             "activeAttendants": {"id": "mgr-att", "title": "Active Attendants", "value": str(len(roster))},
             "cashReconciled": {
                 "id": "mgr-cash",
@@ -1153,35 +1147,15 @@ def get_manager_dashboard(
                 "rawNumericValue": reconciled_sales,
                 **({"secondaryValue": f"{pending_recon_count} pending review"} if pending_recon_count > 0 else {}),
             },
-            "dipVariance": {"id": "mgr-var", "title": "Dip Variance", "value": f"{net_dip_var:+.0f} L", "rawNumericValue": net_dip_var},
         },
-        "hourlyDispenseTrend": [
-            {"label": lbl, "value": round(val)}
-            for lbl, val in hourly_buckets.items()
-        ],
-        "tanks": [
-            {
-                "id": i["tank_id"],
-                "tankName": tank_names.get(i["tank_id"], i["tank_id"]),
-                "fuelGrade": (i.get("fuel_type") or {}).get("code") or "MS",
-                "capacityLitres": float(i.get("tank_capacity") or 0),
-                "currentVolumeLitres": float(i.get("closing_stock") or 0),
-                "percentageFull": float(i.get("stock_level_percentage") or 0),
-                "waterLevelMm": float(latest_dip_by_tank.get(i["tank_id"], {}).get("water_level_mm") or 0),
-                "lastDipCm": float(latest_dip_by_tank.get(i["tank_id"], {}).get("dip_level_cm") or 0),
-                "lastMeasuredAt": i.get("last_updated_at") or datetime.now(timezone.utc).isoformat(),
-                "status": "Critical" if i.get("stock_status") == "Critical" else ("Low" if i.get("stock_status") == "Low" else "Normal"),
-            }
-            for i in invs
-        ],
+        "hourlyDispenseTrend": [{"label": lbl, "value": val} for lbl, val in sorted(hourly_buckets.items())],
+        "tanks": tanks,
         "attendantRoster": roster,
         "paymentCollections": payment_collections,
         "alerts": alerts,
         "recentActivities": activities,
-        "lastRefreshedAt": datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%I:%M %p"),
+        "lastRefreshedAt": now.strftime("%I:%M %p"),
     }
-    cache_set(cache_key, result, ttl_seconds=30)
-    return result
 
 
 @router.get("/dashboard/attendant")
@@ -1196,10 +1170,12 @@ def get_attendant_dashboard(
     sid = station_ids[0] if station_ids else "__unassigned__"
     if station_ids:
         require_station_access(sid, current_user)
-    cache_key = f"insights:dashboard:attendant:{uid}:{sid}"
-    cached = cache_get(cache_key)
-    if cached is not None:
-        return cached
+    return _attendant_dashboard(operatorId, current_user, sid)
+
+
+@cached_read(5)
+def _attendant_dashboard(operatorId, current_user, sid):
+    uid = current_user["id"]
     st_rows = supabase.table("stations").select("name, code").eq("id", sid).limit(1).execute().data or []
     st_name = st_rows[0]["name"] if st_rows else "No station assigned"
     st_code = st_rows[0]["code"] if st_rows else ""
@@ -1348,7 +1324,7 @@ def get_attendant_dashboard(
             }
         )
 
-    result = {
+    return {
         "operatorId": uid,
         "operatorName": current_user.get("full_name") or current_user.get("name") or "Attendant",
         "stationName": st_name,
@@ -1380,17 +1356,13 @@ def get_attendant_dashboard(
         },
         "recentSlips": recent_slips,
         "alerts": [],
-        "lastRefreshedAt": datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%I:%M %p"),
+        "lastRefreshedAt": datetime.now(IST).strftime("%I:%M %p"),
     }
-    cache_set(cache_key, result, ttl_seconds=30)
-    return result
 
 
 @router.get("/dashboard/control")
+@cached_read(5)
 def get_control_dashboard(_user: Dict[str, Any] = Depends(get_current_user)):
-    cached = cache_get("insights:dashboard:control")
-    if cached is not None:
-        return cached
     orgs = supabase.table("organizations").select("*").execute().data or []
     stations = supabase.table("stations").select("id, status").execute().data or []
     users = supabase.table("users").select("id, status").execute().data or []
@@ -1398,7 +1370,7 @@ def get_control_dashboard(_user: Dict[str, Any] = Depends(get_current_user)):
     issues = supabase.table("support_issues").select("status").execute().data or []
     audits = supabase.table("audit_logs").select("*").order("performed_at", desc=True).limit(10).execute().data or []
 
-    result = {
+    return {
         "metrics": {
             "activeDealers": {"id": "ctrl-orgs", "title": "Active Organizations", "value": str(sum(1 for o in orgs if o.get("status") == "Active"))},
             "connectedStations": {"id": "ctrl-stns", "title": "Connected Stations", "value": str(len(stations))},
@@ -1423,7 +1395,5 @@ def get_control_dashboard(_user: Dict[str, Any] = Depends(get_current_user)):
         ],
         "alerts": [],
         "auditLogs": [],
-        "lastRefreshedAt": datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%I:%M %p"),
+        "lastRefreshedAt": datetime.now(IST).strftime("%I:%M %p"),
     }
-    cache_set("insights:dashboard:control", result, ttl_seconds=30)
-    return result
