@@ -12,6 +12,7 @@ import {
   Users,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { ROUTES } from "@/lib/constants/routes";
 function Metric({ name, children }: { name: string; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -104,10 +105,10 @@ export function Hero() {
           <a href="#faq">FAQ</a>
         </div>
         <div className="actions">
-          <a className="pill solid" href={ROUTES.LOGIN}>
+          <Link className="pill solid" href={ROUTES.LOGIN}>
             <User className="icon" aria-hidden="true" />
             Login
-          </a>
+          </Link>
           <button
             className="menu"
             ref={toggle}

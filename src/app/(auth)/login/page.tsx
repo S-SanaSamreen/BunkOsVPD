@@ -88,6 +88,11 @@ const DEMO_ACCOUNTS: DemoAccountItem[] = [
 
 function LoginFormContent() {
   const router = useRouter();
+  const [ready, setReady] = React.useState(false);
+  React.useEffect(() => {
+    const frame = requestAnimationFrame(() => setReady(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const searchParams = useSearchParams();
   const { login, error, clearError } = useAuth();
 
@@ -308,7 +313,7 @@ function LoginFormContent() {
                     type="submit"
                     className="w-full font-semibold text-xs h-9.5 gap-2"
                     loading={isSubmitting}
-                    disabled={isSubmitting}
+                    disabled={!ready || isSubmitting}
                   >
                     <span>Sign in</span>
                     <ArrowRight className="h-4 w-4" />
@@ -372,6 +377,7 @@ function LoginFormContent() {
                           variant={isSelected ? "default" : "outline"}
                           className="h-7 px-2.5 text-xs font-semibold gap-1 shrink-0"
                           onClick={() => handleUseAccount(acc)}
+                          disabled={!ready || isSubmitting}
                         >
                           {isSelected ? (
                             <>
