@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/status/StatusBadge";
 import { ShiftStatusBadge } from "./ShiftStatusBadge";
+import { isShiftExpired } from "../utils/shiftWindow";
 import {
   AlertCircle,
   Clock,
@@ -163,7 +164,13 @@ export function MyShiftView() {
                         </div>
                         <p className="text-xs text-muted-foreground mt-0.5">{formattedDate}</p>
                       </div>
-                      <ShiftStatusBadge status={histShift.status} size="sm" />
+                      {isShiftExpired(histShift) ? (
+                        <span className="inline-flex items-center gap-1.5 font-medium rounded-md border select-none px-2 py-0.5 text-xs bg-zinc-100 text-zinc-700 border-zinc-300 whitespace-nowrap">
+                          Expired
+                        </span>
+                      ) : (
+                        <ShiftStatusBadge status={histShift.status} size="sm" />
+                      )}
                     </div>
                   </CardHeader>
                   <CardContent className="p-4 pt-1 space-y-3">

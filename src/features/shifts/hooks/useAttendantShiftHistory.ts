@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Shift } from "@/types/shift";
 import { useShifts } from "./useShifts";
+import { isShiftExpired, isShiftWithinWindow } from "../utils/shiftWindow";
 
 export interface AttendantShiftHistoryState {
   activeShift: Shift | null;
@@ -29,16 +30,20 @@ export function useAttendantShiftHistory(defaultShiftId?: string): AttendantShif
     refetch,
   } = useShifts();
 
-  // Active shift: most recently created Open or Scheduled shift
+  // Active shift: Open or Scheduled shift whose exact date & time window includes now
   const activeShift = React.useMemo<Shift | null>(() => {
-    const active = filteredAndSortedShifts.filter((s) => s.status === "Open" || s.status === "Scheduled");
+    const active = filteredAndSortedShifts.filter(
+      (s) => (s.status === "Open" || s.status === "Scheduled") && isShiftWithinWindow(s)
+    );
     if (active.length === 0) return null;
     return [...active].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
   }, [filteredAndSortedShifts]);
 
-  // Historical shifts are completed/submitted/verified/closed
+  // Historical shifts are completed/submitted/verified/closed or expired past their shift window
   const historicalShifts = React.useMemo<Shift[]>(() => {
-    return filteredAndSortedShifts.filter((s) => s.status !== "Open" && s.status !== "Scheduled");
+    return filteredAndSortedShifts.filter(
+      (s) => (s.status !== "Open" && s.status !== "Scheduled") || isShiftExpired(s)
+    );
   }, [filteredAndSortedShifts]);
 
   // Default selection: active shift if exists; otherwise latest historical shift
@@ -66,7 +71,10 @@ export function useAttendantShiftHistory(defaultShiftId?: string): AttendantShif
 
   const isHistorical = React.useMemo<boolean>(() => {
     if (!selectedShift) return false;
-    return selectedShift.status !== "Open" && selectedShift.status !== "Scheduled";
+    return (
+      (selectedShift.status !== "Open" && selectedShift.status !== "Scheduled") ||
+      isShiftExpired(selectedShift)
+    );
   }, [selectedShift]);
 
   return {
